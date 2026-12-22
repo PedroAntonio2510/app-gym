@@ -1,132 +1,853 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, DoCheck, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { Exercise, Workout } from '../../core/models';
+import { ActiveBlock, ActiveSet, ActiveWorkout, ActiveWorkoutService } from '../../core/active-workout.service';
+import { RestTimerService } from '../../core/rest-timer.service';
+import { Exercise, ExerciseHistoryEntry, REST_OPTIONS, Workout, muscleLabel } from '../../core/models';
 
-interface SetRow { reps: number; weight: number; done: boolean; }
-interface Block { exerciseId: number | null; sets: SetRow[]; }
+const DEFAULT_REST = 90;
 
 @Component({
   selector: 'app-session-form',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   template: `
-    <div class="page">
-      <div class="page-header">
-        <a routerLink="/sessions" class="btn btn-ghost btn-sm">‹ Voltar</a>
-      </div>
-      <h1>Registrar treino</h1>
+    <div class="log-screen">
       @if (error()) { <div class="alert alert-error">{{ error() }}</div> }
 
-      <div class="card">
-        <div class="field">
-          <label for="workout">Treino modelo</label>
-          <select id="workout" class="input" [(ngModel)]="workoutId" (ngModelChange)="applyWorkout($event)">
-            <option [ngValue]="null">Treino livre</option>
-            @for (w of workouts(); track w.id) { <option [ngValue]="w.id">{{ w.name }}</option> }
-          </select>
-        </div>
-        <div class="field" style="margin-bottom:0">
-          <label for="date">Data e hora</label>
-          <input id="date" class="input" type="datetime-local" [(ngModel)]="performedAt" />
-        </div>
-      </div>
-
-      @for (b of blocks; track $index; let bi = $index) {
-        <div class="card">
-          <div class="row" style="margin-bottom:10px">
-            <select class="input grow" [(ngModel)]="b.exerciseId">
-              <option [ngValue]="null" disabled>Selecione o exercício</option>
-              @for (e of exercises(); track e.id) { <option [ngValue]="e.id">{{ e.name }}</option> }
-            </select>
-            <button type="button" class="btn btn-ghost btn-icon" (click)="blocks.splice(bi, 1)">✕</button>
+      @if (!w) {
+        <div class="loading">Carregando treino...</div>
+      } @else {
+        <!-- Active session header -->
+        <section class="session-header">
+          <div class="session-state">
+            <span class="eyebrow">WORKOUT IN PROGRESS</span>
+            <div class="live-timer">
+              <img src="/assets/clock-dark.svg" alt="" width="14" height="14" />
+              <span>{{ active.elapsed() }}</span>
+            </div>
           </div>
 
-          <div class="set-head"><span>Série</span><span>Reps</span><span>Kg</span><span></span></div>
-          @for (s of b.sets; track $index; let si = $index) {
-            <div class="set-row" [class.done]="s.done">
-              <span class="set-num">{{ si + 1 }}</span>
-              <input class="input" type="number" inputmode="numeric" min="0" [(ngModel)]="s.reps" />
-              <input class="input" type="number" inputmode="decimal" min="0" step="0.5" [(ngModel)]="s.weight" />
-              <button type="button" class="btn btn-icon" [class.btn-outline]="!s.done" (click)="s.done = !s.done">✓</button>
+          <div class="title-row">
+            @if (!hasProgress() && workouts().length > 0) {
+              <select
+                class="workout-title-select"
+                [ngModel]="w.workoutId"
+                (ngModelChange)="applyWorkout($event)"
+                aria-label="Selecionar treino modelo"
+              >
+                <option [ngValue]="null">Free workout</option>
+                @for (t of workouts(); track t.id) {
+                  <option [ngValue]="t.id">{{ t.name }}</option>
+                }
+              </select>
+            } @else {
+              <h1>{{ w.workoutName ?? 'Free workout' }}</h1>
+            }
+          </div>
+
+          <p class="sets-summary">{{ completedSets() }} of {{ totalSets() }} sets complete</p>
+        </section>
+
+        <!-- Set completion progress bar -->
+        <div class="progress-track" role="progressbar" [attr.aria-valuenow]="progressPercent()" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+        </div>
+
+        <!-- Exercise blocks -->
+        @for (b of w.blocks; track $index; let bi = $index) {
+          <article class="exercise-card">
+            <div class="exercise-head">
+              <div class="exercise-identity">
+                <div class="exercise-icon">
+                  <img src="/assets/dumbbell.svg" alt="" width="19" height="19" />
+                </div>
+                <div class="exercise-details">
+                  @if (!b.exerciseId || editingExerciseIdx() === bi) {
+                    <select
+                      class="exercise-select"
+                      [(ngModel)]="b.exerciseId"
+                      (ngModelChange)="onExerciseSelected(b, bi)"
+                      aria-label="Selecionar exercício"
+                    >
+                      <option [ngValue]="null" disabled>Select exercise</option>
+                      @for (e of exercises(); track e.id) {
+                        <option [ngValue]="e.id">{{ e.name }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <strong (click)="editingExerciseIdx.set(bi)">{{ exerciseName(b.exerciseId) }}</strong>
+                  }
+                  <span>{{ exerciseSubtitle(b) }}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="more-btn"
+                (click)="toggleMenu(bi)"
+                aria-label="Opções do exercício"
+              >
+                <img src="/assets/more.svg" alt="" width="18" height="18" />
+              </button>
+            </div>
+
+            @if (openMenuIdx() === bi) {
+              <div class="exercise-menu">
+                <button type="button" (click)="addSet(b); openMenuIdx.set(null)">+ Add set</button>
+                @if (b.sets.length > 1) {
+                  <button type="button" (click)="b.sets.pop(); openMenuIdx.set(null)">− Remove set</button>
+                }
+                <button type="button" (click)="editingExerciseIdx.set(bi); openMenuIdx.set(null)">Change exercise</button>
+                <label class="menu-rest">
+                  Rest:
+                  <select [(ngModel)]="b.restSeconds">
+                    @for (opt of restOptions; track opt.label) {
+                      <option [ngValue]="opt.value">{{ opt.label }}</option>
+                    }
+                  </select>
+                </label>
+                <button type="button" class="danger" (click)="removeBlock(bi)">Remove</button>
+              </div>
+            }
+
+            <!-- Set table -->
+            <div class="set-table">
+              <div class="set-cols">
+                <span>SET</span>
+                <span>PREVIOUS</span>
+                <span>KG</span>
+                <span>REPS</span>
+                <span class="check-col"><img src="/assets/check-dark.svg" alt="" width="12" height="12" /></span>
+              </div>
+
+              @for (s of b.sets; track $index; let si = $index) {
+                <div class="set-row" [class.done]="s.done">
+                  <span class="col-set">{{ si + 1 }}</span>
+                  <span class="col-prev">{{ previousLabel(b, si) }}</span>
+                  <input
+                    class="col-input"
+                    type="number"
+                    inputmode="decimal"
+                    min="0"
+                    step="0.5"
+                    [(ngModel)]="s.weight"
+                    aria-label="Carga em kg"
+                  />
+                  <input
+                    class="col-input"
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    [(ngModel)]="s.reps"
+                    aria-label="Repetições"
+                  />
+                  <div class="col-check">
+                    <button
+                      type="button"
+                      class="check-box"
+                      [class.checked]="s.done"
+                      (click)="toggleSet(b, s, si)"
+                      [attr.aria-label]="'Concluir série ' + (si + 1)"
+                    >
+                      @if (s.done) {
+                        <img src="/assets/check.svg" alt="" width="15" height="15" />
+                      }
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          </article>
+
+          <!-- Inline Rest Timer bar after first exercise or active exercise -->
+          @if (timer.active() && bi === activeTimerBlockIdx()) {
+            <div class="rest-bar" [class.finished]="timer.finished()">
+              <div class="rest-left">
+                <img src="/assets/clock-timer.svg" alt="" width="17" height="17" />
+                <span>Rest timer</span>
+              </div>
+              <div class="rest-right">
+                <span class="rest-countdown">{{ timer.finished() ? 'DONE' : timer.display() + ' LEFT' }}</span>
+                <button type="button" class="rest-skip" (click)="timer.stop()">Skip</button>
+              </div>
             </div>
           }
-          <div class="row" style="margin-top:8px">
-            <button type="button" class="btn btn-ghost btn-sm" (click)="addSet(b)">+ Série</button>
-            @if (b.sets.length > 1) { <button type="button" class="btn btn-ghost btn-sm" (click)="b.sets.pop()">− Série</button> }
+        }
+
+        <!-- Remaining exercises / notes toggle -->
+        <button type="button" class="remaining-row" (click)="showNotes.set(!showNotes())">
+          <span>{{ remainingExercisesCount() }} {{ remainingExercisesCount() === 1 ? 'EXERCISE' : 'EXERCISES' }} TO GO</span>
+          <img src="/assets/chevron-sm.svg" alt="" width="14" height="14" [class.rotated]="showNotes()" />
+        </button>
+
+        @if (showNotes()) {
+          <div class="notes-panel">
+            <label for="notes">Session notes</label>
+            <textarea id="notes" class="input" [(ngModel)]="w.notes" maxlength="500" placeholder="How did the workout feel?"></textarea>
+            <button type="button" class="discard-link" (click)="discard()">Discard workout</button>
           </div>
+        }
+
+        <!-- Bottom workout actions -->
+        <div class="workout-actions">
+          <button type="button" class="btn-add-ex" (click)="addBlock()">
+            <img src="/assets/plus.svg" alt="" width="15" height="15" />
+            <span>Add exercise</span>
+          </button>
+
+          <button type="button" class="btn-finish" (click)="save()" [disabled]="saving() || !canSave()">
+            <span>{{ saving() ? 'Saving...' : 'Finish workout' }}</span>
+            <img src="/assets/arrow-right.svg" alt="" width="18" height="18" />
+          </button>
         </div>
       }
-
-      <button type="button" class="btn btn-outline btn-block" (click)="addBlock()">+ Adicionar exercício</button>
-
-      <div class="card" style="margin-top:12px">
-        <div class="field" style="margin-bottom:0">
-          <label for="notes">Observações</label>
-          <textarea id="notes" class="input" [(ngModel)]="notes" maxlength="500" placeholder="Como foi o treino?"></textarea>
-        </div>
-      </div>
-
-      <p class="muted">Dica: marque ✓ nas séries concluídas. Se nenhuma for marcada, todas serão salvas.</p>
-      <button class="btn btn-block" (click)="save()" [disabled]="saving() || !canSave()">
-        {{ saving() ? 'Salvando...' : 'Finalizar treino' }}
-      </button>
     </div>
   `,
   styles: `
-    .set-head, .set-row { display: grid; grid-template-columns: 44px 1fr 1fr 44px; gap: 8px; align-items: center; }
-    .set-head { font-size: 0.75rem; color: var(--muted); font-weight: 600; margin-bottom: 4px; span { text-align: center; } }
-    .set-row { margin-bottom: 6px; .input { text-align: center; min-height: 42px; } }
-    .set-row.done .input { background: var(--blue-100); border-color: var(--blue-500); }
-    .set-num { text-align: center; font-weight: 700; color: var(--blue-600); }
+    .log-screen {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    /* Header */
+    .session-header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .session-state {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 10px;
+      line-height: 12px;
+      letter-spacing: 0.8px;
+      color: var(--ink-muted);
+    }
+
+    .live-timer {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--lime);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 10px;
+      line-height: 12px;
+      letter-spacing: 0.8px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .title-row h1 {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-weight: 800;
+      font-size: 40px;
+      line-height: 45px;
+      letter-spacing: -2.1px;
+      color: var(--ink);
+    }
+
+    .workout-title-select {
+      width: 100%;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      font-family: var(--font-sans);
+      font-weight: 800;
+      font-size: 40px;
+      line-height: 45px;
+      letter-spacing: -2.1px;
+      color: var(--ink);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .sets-summary {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      font-size: 13px;
+      line-height: 16px;
+      color: var(--ink-muted);
+    }
+
+    /* Progress bar */
+    .progress-track {
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 2px;
+      background: #657626;
+      transition: width 0.25s ease;
+    }
+
+    /* Exercise card */
+    .exercise-card {
+      background: var(--white);
+      border: 1px solid var(--divider);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .exercise-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .exercise-identity {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .exercise-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .exercise-details {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+
+      strong {
+        font-family: var(--font-sans);
+        font-weight: 700;
+        font-size: 14px;
+        line-height: 17px;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+      }
+
+      span {
+        font-family: var(--font-sans);
+        font-weight: 400;
+        font-size: 11px;
+        line-height: 14px;
+        color: var(--ink-muted);
+      }
+    }
+
+    .exercise-select {
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--ink);
+      border: 1px solid var(--divider);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 4px 6px;
+      max-width: 100%;
+    }
+
+    .more-btn {
+      border: none;
+      background: transparent;
+      padding: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      &:active { background: var(--surface); }
+    }
+
+    .exercise-menu {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--divider);
+
+      button, .menu-rest {
+        border: none;
+        background: var(--white);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-family: var(--font-sans);
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .menu-rest {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        select { border: none; background: transparent; font-size: 11px; font-weight: 600; color: var(--ink); }
+      }
+      button.danger { color: var(--danger); margin-left: auto; }
+    }
+
+    /* Set table */
+    .set-table {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .set-cols, .set-row {
+      display: grid;
+      grid-template-columns: 33px 1fr 64px 62px 32px;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .set-cols {
+      height: 14px;
+      span {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        font-size: 10px;
+        line-height: 12px;
+        letter-spacing: 0.8px;
+        color: var(--ink-muted);
+        text-align: center;
+      }
+      .check-col {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    }
+
+    .set-row {
+      height: 28px;
+      border-radius: 5px;
+      background: var(--bg);
+      transition: background 0.15s;
+    }
+
+    .set-row.done {
+      background: #eff4d9;
+    }
+
+    .col-set {
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 12px;
+      line-height: 15px;
+      color: var(--ink);
+      text-align: center;
+    }
+
+    .col-prev {
+      font-family: var(--font-sans);
+      font-weight: 400;
+      font-size: 12px;
+      line-height: 15px;
+      color: var(--ink-muted);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .col-input {
+      width: 100%;
+      height: 27px;
+      border: none;
+      background: transparent;
+      text-align: center;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 12px;
+      line-height: 15px;
+      color: var(--ink);
+      outline: none;
+      padding: 0;
+      font-variant-numeric: tabular-nums;
+      &:focus { background: rgba(255, 255, 255, 0.7); border-radius: 4px; }
+    }
+
+    .col-check {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .check-box {
+      width: 21px;
+      height: 21px;
+      border-radius: 5px;
+      border: 1px solid var(--divider);
+      background: var(--white);
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+      &:active { transform: scale(0.92); }
+    }
+
+    .check-box.checked {
+      background: #344119;
+      border-color: #344119;
+    }
+
+    /* Inline Rest timer bar */
+    .rest-bar {
+      height: 38px;
+      border-radius: 8px;
+      background: var(--surface);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .rest-bar.finished {
+      background: var(--lime);
+    }
+
+    .rest-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 12px;
+      line-height: 15px;
+      color: var(--ink);
+    }
+
+    .rest-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .rest-countdown {
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 10px;
+      line-height: 12px;
+      letter-spacing: 0.8px;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rest-skip {
+      border: none;
+      background: transparent;
+      padding: 2px 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+      cursor: pointer;
+      &:hover { color: var(--ink); }
+    }
+
+    /* Remaining exercises row */
+    .remaining-row {
+      border: none;
+      background: transparent;
+      padding: 2px 0;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+
+      span {
+        font-family: var(--font-mono);
+        font-weight: 500;
+        font-size: 10px;
+        line-height: 12px;
+        letter-spacing: 0.8px;
+        color: var(--ink-muted);
+      }
+
+      img { transition: transform 0.15s; }
+      img.rotated { transform: rotate(90deg); }
+    }
+
+    .notes-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--white);
+      border: 1px solid var(--divider);
+
+      label { font-size: 12px; font-weight: 600; color: var(--ink); }
+    }
+
+    .discard-link {
+      align-self: flex-start;
+      border: none;
+      background: transparent;
+      padding: 4px 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--danger);
+      cursor: pointer;
+    }
+
+    /* Bottom actions */
+    .workout-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .btn-add-ex {
+      width: 126px;
+      height: 44px;
+      border: none;
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 11px;
+      line-height: 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+      &:active { opacity: 0.85; }
+    }
+
+    .btn-finish {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border: none;
+      border-radius: 9px;
+      background: var(--lime);
+      color: var(--ink);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 16px;
+      cursor: pointer;
+      &:active { opacity: 0.88; }
+      &:disabled { opacity: 0.5; cursor: default; }
+    }
   `,
 })
-export class SessionFormPage implements OnInit {
+export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
+  active = inject(ActiveWorkoutService);
+  timer = inject(RestTimerService);
+  restOptions = REST_OPTIONS;
   workoutIdParam = input<string>(undefined, { alias: 'workoutId' });
 
   exercises = signal<Exercise[]>([]);
   workouts = signal<Workout[]>([]);
   saving = signal(false);
   error = signal('');
+  openMenuIdx = signal<number | null>(null);
+  editingExerciseIdx = signal<number | null>(null);
+  activeTimerBlockIdx = signal<number>(0);
+  showNotes = signal(false);
 
-  workoutId: number | null = null;
-  performedAt = this.nowLocal();
-  notes = '';
-  blocks: Block[] = [];
+  /** Histórico recente por exerciseId para preencher a coluna PREVIOUS. */
+  private historyMap = signal<Record<number, ExerciseHistoryEntry[]>>({});
+
+  /** Referência ao treino ativo (mesmo objeto do serviço, então as edições são preservadas). */
+  w: ActiveWorkout | null = null;
 
   ngOnInit() {
+    const param = Number(this.workoutIdParam()) || null;
+    const current = this.active.current();
+
+    if (current && (!param || param === current.workoutId)) {
+      this.w = current;
+      this.prefetchHistories(current.blocks);
+    }
+
     this.api.exercises().subscribe((e) => this.exercises.set(e));
-    this.api.workouts().subscribe((w) => {
-      this.workouts.set(w);
-      const param = Number(this.workoutIdParam());
-      if (param) { this.workoutId = param; this.applyWorkout(param); }
-      else if (!this.blocks.length) this.addBlock();
+    this.api.workouts().subscribe((list) => {
+      this.workouts.set(list);
+      if (this.w) return;
+      if (current && !confirm('Você já tem um treino em andamento. Deseja descartá-lo e iniciar um novo?')) {
+        this.w = current;
+        this.prefetchHistories(current.blocks);
+        this.router.navigate(['/sessions/new'], { replaceUrl: true });
+        return;
+      }
+      this.timer.stop();
+      this.w = this.active.start({
+        workoutId: null, workoutName: null, performedAt: nowLocal(), notes: '', blocks: [],
+      });
+      this.applyWorkout(param);
     });
   }
 
-  applyWorkout(id: number | null) {
-    const w = this.workouts().find((x) => x.id === id);
-    if (!w) { this.blocks = []; this.addBlock(); return; }
-    this.blocks = w.exercises.map((e) => ({
-      exerciseId: e.exerciseId,
-      sets: Array.from({ length: e.sets }, () => ({ reps: e.reps, weight: Number(e.weight), done: false })),
-    }));
+  ngDoCheck() { this.active.save(); }
+  ngOnDestroy() { this.active.save(); }
+
+  hasProgress() { return !!this.w?.blocks.some((b) => b.sets.some((s) => s.done)); }
+
+  totalSets(): number {
+    return this.w?.blocks.reduce((sum, b) => sum + b.sets.length, 0) ?? 0;
   }
 
-  addBlock() { this.blocks.push({ exerciseId: null, sets: [{ reps: 10, weight: 0, done: false }] }); }
+  completedSets(): number {
+    return this.w?.blocks.reduce((sum, b) => sum + b.sets.filter((s) => s.done).length, 0) ?? 0;
+  }
 
-  addSet(b: Block) {
+  progressPercent(): number {
+    const total = this.totalSets();
+    return total ? Math.round((this.completedSets() / total) * 100) : 0;
+  }
+
+  remainingExercisesCount(): number {
+    if (!this.w) return 0;
+    return this.w.blocks.filter((b) => b.sets.some((s) => !s.done)).length;
+  }
+
+  exerciseName(id: number | null): string {
+    if (!id) return 'Select exercise';
+    return this.exercises().find((e) => e.id === id)?.name ?? 'Exercise';
+  }
+
+  exerciseSubtitle(b: ActiveBlock): string {
+    const ex = b.exerciseId ? this.exercises().find((e) => e.id === b.exerciseId) : null;
+    const muscle = ex ? muscleLabel(ex.muscleGroup) : 'Exercise';
+    const count = b.sets.length;
+    return `${muscle} · ${count} working ${count === 1 ? 'set' : 'sets'}`;
+  }
+
+  previousLabel(b: ActiveBlock, setIndex: number): string {
+    if (!b.exerciseId) return '—';
+    const entries = this.historyMap()[b.exerciseId];
+    if (entries?.length) {
+      const latestSessionId = entries[0].sessionId;
+      const sessionSets = entries.filter((e) => e.sessionId === latestSessionId);
+      const match = sessionSets.find((e) => e.setNumber === setIndex + 1) ?? sessionSets[setIndex];
+      if (match) return `${match.weight} × ${match.reps}`;
+    }
+    return b.plannedReps ? `Target ${b.plannedReps}` : '—';
+  }
+
+  toggleMenu(i: number) {
+    this.openMenuIdx.set(this.openMenuIdx() === i ? null : i);
+  }
+
+  onExerciseSelected(b: ActiveBlock, i: number) {
+    this.editingExerciseIdx.set(null);
+    if (b.exerciseId) this.fetchHistory(b.exerciseId);
+  }
+
+  applyWorkout(id: number | null) {
+    if (!this.w) return;
+    const t = this.workouts().find((x) => x.id === id);
+    this.w.workoutId = t?.id ?? null;
+    this.w.workoutName = t?.name ?? null;
+    if (!t) {
+      this.w.blocks = [];
+      this.addBlock();
+      return;
+    }
+    this.w.blocks = t.exercises.map((e) => {
+      const initialReps = parseInt(e.reps, 10) || 10;
+      return {
+        exerciseId: e.exerciseId,
+        plannedReps: e.reps,
+        restSeconds: e.restSeconds,
+        sets: Array.from({ length: e.sets }, () => ({ reps: initialReps, weight: Number(e.weight), done: false })),
+      };
+    });
+    this.prefetchHistories(this.w.blocks);
+  }
+
+  addBlock() {
+    this.w?.blocks.push({ exerciseId: null, restSeconds: DEFAULT_REST, sets: [{ reps: 10, weight: 0, done: false }] });
+  }
+
+  removeBlock(i: number) {
+    const b = this.w?.blocks[i];
+    if (b?.sets.some((s) => s.done) && !confirm('Remover este exercício e as séries já feitas?')) return;
+    this.w?.blocks.splice(i, 1);
+    this.openMenuIdx.set(null);
+  }
+
+  addSet(b: ActiveBlock) {
     const last = b.sets[b.sets.length - 1];
     b.sets.push({ reps: last?.reps ?? 10, weight: last?.weight ?? 0, done: false });
   }
 
-  canSave() { return this.blocks.length > 0 && this.blocks.every((b) => b.exerciseId && b.sets.length); }
+  toggleSet(b: ActiveBlock, s: ActiveSet, index: number) {
+    s.done = !s.done;
+    if (s.done && b.restSeconds && this.w) {
+      this.activeTimerBlockIdx.set(this.w.blocks.indexOf(b));
+      const name = this.exerciseName(b.exerciseId);
+      this.timer.start(b.restSeconds, `${name} · Série ${index + 1}`);
+    }
+  }
+
+  canSave() { return !!this.w && this.w.blocks.length > 0 && this.w.blocks.every((b) => b.exerciseId && b.sets.length); }
+
+  discard() {
+    if (!confirm('Descartar este treino? Nada será salvo.')) return;
+    this.timer.stop();
+    this.active.clear();
+    this.w = null;
+    this.router.navigate(['/']);
+  }
 
   save() {
-    const anyDone = this.blocks.some((b) => b.sets.some((s) => s.done));
-    const sets = this.blocks.flatMap((b) =>
+    const w = this.w;
+    if (!w) return;
+    const anyDone = w.blocks.some((b) => b.sets.some((s) => s.done));
+    const sets = w.blocks.flatMap((b) =>
       b.sets
         .map((s, i) => ({ ...s, setNumber: i + 1 }))
         .filter((s) => !anyDone || s.done)
@@ -137,19 +858,39 @@ export class SessionFormPage implements OnInit {
     this.saving.set(true);
     this.error.set('');
     this.api.createSession({
-      workoutId: this.workoutId,
-      performedAt: this.performedAt ? `${this.performedAt}:00` : null,
-      notes: this.notes || null,
+      workoutId: w.workoutId,
+      performedAt: w.performedAt ? `${w.performedAt}:00` : null,
+      notes: w.notes || null,
       sets,
     }).subscribe({
-      next: (s) => this.router.navigate(['/sessions', s.id], { state: { justCreated: true } }),
+      next: (s) => {
+        this.timer.stop();
+        this.active.clear();
+        this.w = null;
+        this.router.navigate(['/sessions', s.id], { state: { justCreated: true } });
+      },
       error: (err) => { this.saving.set(false); this.error.set(errorMessage(err)); },
     });
   }
 
-  private nowLocal() {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
+  private prefetchHistories(blocks: ActiveBlock[]) {
+    for (const b of blocks) {
+      if (b.exerciseId) this.fetchHistory(b.exerciseId);
+    }
   }
+
+  private fetchHistory(exerciseId: number) {
+    if (this.historyMap()[exerciseId]) return;
+    this.api.exerciseHistory(exerciseId).subscribe({
+      next: (entries) => {
+        this.historyMap.update((m) => ({ ...m, [exerciseId]: entries }));
+      },
+    });
+  }
+}
+
+function nowLocal() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
 }

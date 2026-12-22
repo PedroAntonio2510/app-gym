@@ -3,7 +3,9 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, switchMap, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ActiveWorkoutService } from './active-workout.service';
 import { TokenResponse, UserResponse } from './models';
+import { RestTimerService } from './rest-timer.service';
 
 const TOKEN_KEY = 'gym.token';
 const USER_KEY = 'gym.user';
@@ -12,6 +14,8 @@ const USER_KEY = 'gym.user';
 export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
+  private activeWorkout = inject(ActiveWorkoutService);
+  private restTimer = inject(RestTimerService);
   private base = environment.apiUrl;
 
   private _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
@@ -39,6 +43,8 @@ export class AuthService {
   }
 
   logout() {
+    this.restTimer.stop();
+    this.activeWorkout.clear();
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     this._token.set(null);

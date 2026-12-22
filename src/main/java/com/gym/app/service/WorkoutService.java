@@ -4,6 +4,7 @@ import com.gym.app.domain.User;
 import com.gym.app.domain.Workout;
 import com.gym.app.domain.WorkoutExercise;
 import com.gym.app.dto.WorkoutDtos.*;
+import com.gym.app.exception.BusinessException;
 import com.gym.app.exception.NotFoundException;
 import com.gym.app.repository.WorkoutRepository;
 import lombok.RequiredArgsConstructor;
@@ -66,10 +67,27 @@ public class WorkoutService {
             we.setExercise(exerciseService.findAccessible(user, r.exerciseId()));
             we.setPosition(position++);
             we.setSets(r.sets());
-            we.setReps(r.reps());
+            we.setReps(normalizeReps(r.reps()));
             we.setWeight(r.weight());
+            we.setRestSeconds(r.restSeconds());
             items.add(we);
         }
         w.replaceExercises(items);
+    }
+
+    private String normalizeReps(String raw) {
+        String[] parts = raw.trim().split("\\s*-\\s*");
+        int min = Integer.parseInt(parts[0]);
+        if (min < 1) {
+            throw new BusinessException("As repetições devem ser maiores que zero");
+        }
+        if (parts.length == 1) {
+            return String.valueOf(min);
+        }
+        int max = Integer.parseInt(parts[1]);
+        if (max < min) {
+            throw new BusinessException("Na faixa de repetições, o valor máximo deve ser maior ou igual ao mínimo");
+        }
+        return min == max ? String.valueOf(min) : min + " - " + max;
     }
 }

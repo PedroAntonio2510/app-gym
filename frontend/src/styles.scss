@@ -1,22 +1,38 @@
-/* ===== Paleta branco + azul ===== */
+/* ===== form. Training Journal — Design Tokens ===== */
 :root {
-  --blue-900: #0b2a6b;
-  --blue-700: #1746b0;
-  --blue-600: #1e5bd8;
-  --blue-500: #3b7bf6;
-  --blue-100: #e3edff;
-  --blue-50: #f3f7ff;
+  --bg: #f8f7f1;
+  --surface: #ecede4;
+  --surface-pill: #ebede2;
+  --card-dark: #24291d;
+  --ink: #181b13;
+  --ink-muted: #5c6053;
+  --on-dark: #ffffff;
+  --on-dark-muted: #d5dacc;
+  --lime: #ddf56a;
+  --lime-dot: #738324;
+  --divider: #dedfd5;
+
+  /* Aliases semânticos compartilhados */
+  --blue-900: var(--ink);
+  --blue-700: var(--card-dark);
+  --blue-600: var(--ink);
+  --blue-500: var(--lime-dot);
+  --blue-100: var(--surface);
+  --blue-50: var(--bg);
   --white: #ffffff;
-  --text: #13213d;
-  --muted: #6b7a99;
-  --border: #dbe4f5;
+  --text: var(--ink);
+  --muted: var(--ink-muted);
+  --border: var(--divider);
   --danger: #d93a4a;
   --success: #17a673;
   --gold: #f5a524;
 
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
   --radius: 14px;
-  --shadow: 0 4px 16px rgba(30, 91, 216, 0.08);
-  --nav-height: 64px;
+  --shadow: 0 2px 12px rgba(24, 27, 19, 0.05);
+  --nav-height: 0px;
 }
 
 * { box-sizing: border-box; }
@@ -24,22 +40,23 @@
 html, body {
   margin: 0;
   height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background: var(--blue-50);
-  color: var(--text);
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
-a { color: var(--blue-600); text-decoration: none; }
-h1, h2, h3 { margin: 0 0 12px; color: var(--blue-900); }
+a { color: var(--ink); text-decoration: none; }
+h1, h2, h3 { margin: 0 0 12px; color: var(--ink); }
 h1 { font-size: 1.5rem; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 
 /* ===== Layout de página ===== */
 .page {
-  padding: 16px 16px calc(var(--nav-height) + 24px);
-  max-width: 640px;
+  padding: 24px 24px 48px;
+  max-width: 480px;
   margin: 0 auto;
 }
 
@@ -65,7 +82,7 @@ h3 { font-size: 1rem; }
 .card-link {
   display: block;
   color: inherit;
-  &:active { background: var(--blue-100); }
+  &:active { background: var(--surface); }
 }
 
 .row { display: flex; align-items: center; gap: 8px; }
@@ -82,23 +99,24 @@ h3 { font-size: 1rem; }
   gap: 6px;
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: 9px;
   border: 1px solid transparent;
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 700;
   cursor: pointer;
-  background: var(--blue-600);
+  background: var(--ink);
   color: var(--white);
-  transition: background 0.15s;
-  &:active { background: var(--blue-700); }
-  &:disabled { opacity: 0.55; cursor: default; }
+  transition: opacity 0.15s, background 0.15s;
+  &:active { opacity: 0.88; }
+  &:disabled { opacity: 0.5; cursor: default; }
 }
 .btn-block { width: 100%; }
-.btn-outline { background: var(--white); color: var(--blue-600); border-color: var(--blue-600); &:active { background: var(--blue-100); } }
-.btn-ghost { background: transparent; color: var(--blue-600); &:active { background: var(--blue-100); } }
+.btn-outline { background: var(--white); color: var(--ink); border-color: var(--border); &:active { background: var(--surface); } }
+.btn-ghost { background: transparent; color: var(--ink-muted); &:active { background: var(--surface); } }
 .btn-danger { background: var(--white); color: var(--danger); border-color: var(--danger); &:active { background: #fdecee; } }
-.btn-sm { min-height: 34px; padding: 0 12px; font-size: 0.85rem; border-radius: 10px; }
-.btn-icon { min-height: 36px; width: 36px; padding: 0; border-radius: 10px; }
+.btn-sm { min-height: 34px; padding: 0 12px; font-size: 0.8rem; border-radius: 8px; }
+.btn-icon { min-height: 36px; width: 36px; padding: 0; border-radius: 8px; }
 
 /* ===== Formulários ===== */
 .field {
@@ -106,7 +124,7 @@ h3 { font-size: 1rem; }
   flex-direction: column;
   gap: 6px;
   margin-bottom: 14px;
-  label { font-size: 0.85rem; font-weight: 600; color: var(--blue-900); }
+  label { font-size: 0.85rem; font-weight: 600; color: var(--ink); }
 }
 
 .input, select.input, textarea.input {
@@ -114,12 +132,13 @@ h3 { font-size: 1rem; }
   min-height: 46px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--white);
+  font-family: var(--font-sans);
   font-size: 1rem; /* evita zoom no iOS */
-  color: var(--text);
+  color: var(--ink);
   outline: none;
-  &:focus { border-color: var(--blue-500); box-shadow: 0 0 0 3px var(--blue-100); }
+  &:focus { border-color: var(--ink); box-shadow: 0 0 0 3px var(--surface); }
 }
 textarea.input { min-height: 80px; resize: vertical; }
 
@@ -129,7 +148,7 @@ textarea.input { min-height: 80px; resize: vertical; }
 /* ===== Feedback ===== */
 .alert {
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: 10px;
   font-size: 0.9rem;
   margin-bottom: 12px;
 }
@@ -140,20 +159,22 @@ textarea.input { min-height: 80px; resize: vertical; }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  background: var(--blue-100);
-  color: var(--blue-700);
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  background: var(--surface);
+  color: var(--ink);
 }
-.badge-gold { background: #fff4de; color: #b8740a; }
+.badge-gold { background: var(--lime); color: var(--ink); }
 
 .empty {
   text-align: center;
   padding: 32px 16px;
   color: var(--muted);
-  .emoji { font-size: 2.5rem; display: block; margin-bottom: 8px; }
+  .emoji { font-size: 2.2rem; display: block; margin-bottom: 8px; }
 }
 
-.loading { text-align: center; padding: 24px; color: var(--muted); }
+.loading { text-align: center; padding: 24px; color: var(--muted); font-size: 0.9rem; }

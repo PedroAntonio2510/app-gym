@@ -9,33 +9,75 @@ import { errorMessage } from '../../core/api.service';
   imports: [FormsModule, RouterLink],
   styleUrl: './auth.scss',
   template: `
-    <div class="auth-wrapper">
-      <div class="auth-hero">
-        <div class="logo">🏋️</div>
-        <h1>GymLog</h1>
-        <p>Registre seus treinos e acompanhe seus PRs</p>
+    <div class="auth-screen">
+      <header class="auth-topbar">
+        <span class="brand">form.</span>
+        <span class="journal-badge">
+          <span class="dot"></span>
+          TRAINING JOURNAL
+        </span>
+      </header>
+
+      <div class="auth-content">
+        <div class="auth-main">
+          <section class="auth-hero-card">
+            <div class="hero-category">
+              <span class="marker"></span>
+              <span>ACESSO À CONTA</span>
+            </div>
+            <h1>Entre na sua conta</h1>
+            <p>Acesse seu diário de treinos.</p>
+          </section>
+
+          <form class="auth-form" (ngSubmit)="submit()" #f="ngForm">
+            @if (error()) { <div class="alert alert-error">{{ error() }}</div> }
+            @if (registered) { <div class="alert alert-success">Conta criada! Faça login.</div> }
+
+            <div class="auth-fields">
+              <div class="auth-field">
+                <label for="email">E-mail</label>
+                <input
+                  id="email"
+                  class="auth-input"
+                  type="email"
+                  name="email"
+                  [(ngModel)]="email"
+                  placeholder="seu@email.com"
+                  required
+                  autocomplete="email"
+                />
+              </div>
+
+              <div class="auth-field">
+                <label for="password">Senha</label>
+                <input
+                  id="password"
+                  class="auth-input"
+                  type="password"
+                  name="password"
+                  [(ngModel)]="password"
+                  placeholder="Digite sua senha"
+                  required
+                  autocomplete="current-password"
+                />
+              </div>
+            </div>
+
+            <button class="auth-submit" type="submit" [disabled]="f.invalid || loading()">
+              <span class="label">{{ loading() ? 'Entrando...' : 'Entrar' }}</span>
+              <span class="arrow" aria-hidden="true">→</span>
+            </button>
+          </form>
+        </div>
+
+        <footer class="auth-switch">
+          <div class="divider"></div>
+          <div class="switch-row">
+            <span>Ainda não tem conta?</span>
+            <a routerLink="/register">Criar conta</a>
+          </div>
+        </footer>
       </div>
-
-      <form class="card auth-card" (ngSubmit)="submit()" #f="ngForm">
-        <h2>Entrar</h2>
-        @if (error()) { <div class="alert alert-error">{{ error() }}</div> }
-        @if (registered) { <div class="alert alert-success">Conta criada! Faça login.</div> }
-
-        <div class="field">
-          <label for="email">E-mail</label>
-          <input id="email" class="input" type="email" name="email" [(ngModel)]="email" required autocomplete="email" />
-        </div>
-        <div class="field">
-          <label for="password">Senha</label>
-          <input id="password" class="input" type="password" name="password" [(ngModel)]="password" required autocomplete="current-password" />
-        </div>
-
-        <button class="btn btn-block" type="submit" [disabled]="f.invalid || loading()">
-          {{ loading() ? 'Entrando...' : 'Entrar' }}
-        </button>
-
-        <p class="auth-footer">Não tem conta? <a routerLink="/register">Cadastre-se</a></p>
-      </form>
     </div>
   `,
 })

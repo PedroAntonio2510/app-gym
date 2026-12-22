@@ -33,9 +33,12 @@ public class WorkoutExercise {
     @Column(nullable = false)
     private Integer sets;
 
-    @Column(nullable = false)
-    private Integer reps;
+    @Column(nullable = false, length = 20)
+    private String reps;
 
     @Column(nullable = false, precision = 8, scale = 2)
     private BigDecimal weight;
+
+    @Column(name = "rest_seconds")
+    private Integer restSeconds;
 }

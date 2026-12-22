@@ -39,7 +39,10 @@ interface Group { exerciseId: number; exerciseName: string; sets: SessionSet[]; 
 
         @for (g of groups(); track g.exerciseId) {
           <div class="card">
-            <h3>{{ g.exerciseName }}</h3>
+            <a class="row between" [routerLink]="['/exercises', g.exerciseId]" style="margin-bottom:8px">
+              <h3 style="margin:0">{{ g.exerciseName }}</h3>
+              <span class="muted">📈 ver gráfico ›</span>
+            </a>
             @for (set of g.sets; track set.id) {
               <div class="row between set">
                 <span class="muted">Série {{ set.setNumber }}</span>

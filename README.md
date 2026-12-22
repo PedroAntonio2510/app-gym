@@ -1,19 +1,24 @@
 # APP-GYM
 
-Backend: Java 21 · Spring Boot 3.4 · Spring Security + JWT · JPA · Flyway · H2 · Swagger  
+Backend: Java 21 · Spring Boot 3.4 · Spring Security + JWT · JPA · Flyway · PostgreSQL · Swagger  
 Frontend: Angular 20 (mobile-first, paleta branco e azul) na pasta `frontend/`
 
 ## Rodando
 
-### 1. Backend
+### 1. Banco de dados (PostgreSQL via Docker)
+```bash
+docker compose up -d
+```
+- Banco: `gymdb` · Porta: `5432` · Usuário: `gym` · Senha: `gym`
+
+### 2. Backend
 ```bash
 mvn spring-boot:run
 ```
 - API: http://localhost:8080/api
 - Swagger: http://localhost:8080/swagger-ui.html
-- H2 console: http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:gymdb`, user `sa`)
 
-### 2. Frontend
+### 3. Frontend
 ```bash
 cd frontend
 npm start

@@ -2,9 +2,9 @@ import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { Exercise } from '../../core/models';
+import { Exercise, REST_OPTIONS } from '../../core/models';
 
-interface Item { exerciseId: number | null; sets: number; reps: number; weight: number; }
+interface Item { exerciseId: number | null; sets: number; reps: string; weight: number; restSeconds: number | null; }
 
 @Component({
   selector: 'app-workout-form',
@@ -54,8 +54,19 @@ interface Item { exerciseId: number | null; sets: number; reps: number; weight: 
               </div>
               <div class="grid-3">
                 <div class="field"><label>Séries</label><input class="input" type="number" inputmode="numeric" min="1" [name]="'s' + i" [(ngModel)]="item.sets" required /></div>
-                <div class="field"><label>Reps</label><input class="input" type="number" inputmode="numeric" min="1" [name]="'r' + i" [(ngModel)]="item.reps" required /></div>
+                <div class="field"><label>Reps</label><input class="input" type="text" [name]="'r' + i" [(ngModel)]="item.reps" #repsCtrl="ngModel" required [pattern]="repsPattern" placeholder="Ex: 5 - 7" [class.invalid]="repsCtrl.invalid && repsCtrl.touched" /></div>
                 <div class="field"><label>Carga (kg)</label><input class="input" type="number" inputmode="decimal" min="0" step="0.5" [name]="'w' + i" [(ngModel)]="item.weight" required /></div>
+              </div>
+              @if (repsCtrl.invalid && repsCtrl.touched) {
+                <div class="field-error">Reps: use um número (10) ou uma faixa (5 - 7).</div>
+              }
+              <div class="field" style="margin-top:10px; margin-bottom:0">
+                <label>Descanso (máx. 6 min)</label>
+                <select class="input" [name]="'rest' + i" [(ngModel)]="item.restSeconds">
+                  @for (opt of restOptions; track opt.label) {
+                    <option [ngValue]="opt.value">{{ opt.label }}</option>
+                  }
+                </select>
               </div>
             </div>
           }
@@ -69,6 +80,10 @@ interface Item { exerciseId: number | null; sets: number; reps: number; weight: 
       }
     </div>
   `,
+  styles: `
+    .input.invalid { border-color: var(--danger); }
+    .field-error { color: var(--danger); font-size: 0.8rem; margin-top: 6px; }
+  `,
 })
 export class WorkoutFormPage implements OnInit {
   private api = inject(ApiService);
@@ -80,9 +95,12 @@ export class WorkoutFormPage implements OnInit {
   saving = signal(false);
   error = signal('');
 
+  restOptions = REST_OPTIONS;
+  /** Número (10) ou faixa (5 - 7). Definido aqui para não perder as barras dentro do template. */
+  repsPattern = /^\s*\d{1,3}(\s*-\s*\d{1,3})?\s*$/;
   name = '';
   description = '';
-  items: Item[] = [{ exerciseId: null, sets: 3, reps: 10, weight: 0 }];
+  items: Item[] = [{ exerciseId: null, sets: 3, reps: '8 - 12', weight: 0, restSeconds: 60 }];
 
   get isEdit() { return !!this.id(); }
 
@@ -92,12 +110,18 @@ export class WorkoutFormPage implements OnInit {
       this.api.workout(Number(this.id())).subscribe((w) => {
         this.name = w.name;
         this.description = w.description ?? '';
-        this.items = w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets, reps: e.reps, weight: Number(e.weight) }));
+        this.items = w.exercises.map((e) => ({
+          exerciseId: e.exerciseId,
+          sets: e.sets,
+          reps: e.reps,
+          weight: Number(e.weight),
+          restSeconds: e.restSeconds ?? null,
+        }));
       });
     }
   }
 
-  add() { this.items.push({ exerciseId: null, sets: 3, reps: 10, weight: 0 }); }
+  add() { this.items.push({ exerciseId: null, sets: 3, reps: '8 - 12', weight: 0, restSeconds: 60 }); }
 
   move(i: number, dir: number) {
     const [it] = this.items.splice(i, 1);
@@ -110,7 +134,13 @@ export class WorkoutFormPage implements OnInit {
     const body = {
       name: this.name,
       description: this.description || null,
-      exercises: this.items.map((i) => ({ exerciseId: i.exerciseId!, sets: i.sets, reps: i.reps, weight: i.weight })),
+      exercises: this.items.map((i) => ({
+        exerciseId: i.exerciseId!,
+        sets: i.sets,
+        reps: i.reps.trim(),
+        weight: i.weight,
+        restSeconds: i.restSeconds,
+      })),
     };
     const req = this.isEdit ? this.api.updateWorkout(Number(this.id()), body) : this.api.createWorkout(body);
     req.subscribe({

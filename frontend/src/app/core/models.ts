@@ -34,14 +34,39 @@ export interface ExerciseHistoryEntry {
 
 export interface WorkoutExercise {
   id: number; exerciseId: number; exerciseName: string; position: number;
-  sets: number; reps: number; weight: number;
+  sets: number; reps: string; weight: number; restSeconds: number | null;
 }
 export interface Workout {
   id: number; name: string; description: string | null; createdAt: string; exercises: WorkoutExercise[];
 }
 export interface WorkoutRequest {
   name: string; description: string | null;
-  exercises: { exerciseId: number; sets: number; reps: number; weight: number }[];
+  exercises: { exerciseId: number; sets: number; reps: string; weight: number; restSeconds: number | null }[];
+}
+
+export const REST_OPTIONS: { value: number | null; label: string }[] = [
+  { value: null, label: 'Sem descanso' },
+  { value: 30, label: '30s' },
+  { value: 45, label: '45s' },
+  { value: 60, label: '1 min' },
+  { value: 90, label: '1m 30s' },
+  { value: 120, label: '2 min' },
+  { value: 150, label: '2m 30s' },
+  { value: 180, label: '3 min' },
+  { value: 210, label: '3m 30s' },
+  { value: 240, label: '4 min' },
+  { value: 270, label: '4m 30s' },
+  { value: 300, label: '5 min' },
+  { value: 330, label: '5m 30s' },
+  { value: 360, label: '6 min' },
+];
+
+export function formatRest(seconds: number | null | undefined): string {
+  if (!seconds) return '';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m === 0) return `${s}s`;
+  return s === 0 ? `${m}m` : `${m}m${s}s`;
 }
 
 export interface SessionSet {
