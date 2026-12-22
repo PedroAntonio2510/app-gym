@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: app-gym
+  datasource:
+    url: jdbc:h2:mem:gymdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+security:
+  jwt:
+    # Base64 (>= 256 bits). TROQUE em produção (ex.: via variável de ambiente JWT_SECRET).
+    secret: ${JWT_SECRET:Z3ltLWFwcC1zdXBlci1zZWNyZXQta2V5LWNoYW5nZS1tZS0xMjM0NTY3ODkw}
+    expiration-ms: 86400000
+
+app:
+  cors:
+    # Origens do frontend Angular (dev server e acesso pelo celular na rede local)
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200,http://127.0.0.1:4200,http://192.168.*.*:4200}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

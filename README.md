@@ -1,0 +1,39 @@
+# APP-GYM
+
+Backend: Java 21 · Spring Boot 3.4 · Spring Security + JWT · JPA · Flyway · H2 · Swagger  
+Frontend: Angular 20 (mobile-first, paleta branco e azul) na pasta `frontend/`
+
+## Rodando
+
+### 1. Backend
+```bash
+mvn spring-boot:run
+```
+- API: http://localhost:8080/api
+- Swagger: http://localhost:8080/swagger-ui.html
+- H2 console: http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:gymdb`, user `sa`)
+
+### 2. Frontend
+```bash
+cd frontend
+npm start
+```
+- App: http://localhost:4200 (as chamadas `/api` são redirecionadas para `http://localhost:8080` via `proxy.conf.json`)
+- Para testar no celular na mesma rede Wi-Fi: `npx ng serve --host 0.0.0.0` e acesse `http://<IP-DO-SEU-PC>:4200`
+
+## Fluxo
+1. `POST /api/auth/register` → `POST /api/auth/login` (copie o token e clique em **Authorize** no Swagger)
+2. `POST /api/exercises` – cadastre exercícios (ex.: Supino reto, CHEST)
+3. `POST /api/workouts` – crie o treino modelo com séries/repetições/carga planejadas
+4. `POST /api/sessions` – registre o treino executado; a resposta traz os `records` conquistados
+5. `GET /api/records?exerciseId=&type=MAX_WEIGHT|LOAD_INCREASE` – histórico de PRs
+6. `GET /api/exercises/{id}/history` – evolução de cargas do exercício
+
+## Regras de PR
+- **MAX_WEIGHT**: maior carga da sessão supera a maior carga de todo o histórico do exercício.
+- **LOAD_INCREASE**: maior carga da sessão supera a maior carga da última sessão daquele exercício.
+- O primeiro registro de um exercício é a base (não gera PR).
+
+## Camadas
+`domain` (entidades) · `repository` · `service` (regras) · `controller` (REST) · `dto` · `security` · `config` · `exception`
+Migrations em `src/main/resources/db/migration`.

@@ -1,0 +1,6 @@
+package com.gym.app.domain;
+
+public enum MuscleGroup {
+    CHEST, BACK, SHOULDERS, BICEPS, TRICEPS, FOREARMS,
+    QUADRICEPS, HAMSTRINGS, GLUTES, CALVES, ABS, FULL_BODY, CARDIO, OTHER
+}
