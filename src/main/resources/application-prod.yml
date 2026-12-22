@@ -1,0 +1,17 @@
+# Configurações otimizadas para produção (Neon Serverless Postgres + Render)
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      # 0 permite o auto-suspend do Neon quando não há tráfego e evita conexões fechadas
+      minimum-idle: 0
+      idle-timeout: 180000
+      max-lifetime: 240000
+      # Folga para o cold start (~1-3s) quando o Neon acorda da suspensão
+      connection-timeout: 30000
+      keepalive-time: 0
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false

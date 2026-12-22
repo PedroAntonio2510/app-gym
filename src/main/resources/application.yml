@@ -1,3 +1,6 @@
+server:
+  port: ${PORT:8080}
+
 spring:
   application:
     name: app-gym
@@ -16,16 +19,20 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # No Neon, se usar URL pooled (-pooler) em DB_URL, informe a URL direct aqui para evitar problemas de lock
+    url: ${FLYWAY_URL:${spring.datasource.url}}
+    user: ${FLYWAY_USER:${spring.datasource.username}}
+    password: ${FLYWAY_PASSWORD:${spring.datasource.password}}
 
 security:
   jwt:
-    # Base64 (>= 256 bits). TROQUE em produção (ex.: via variável de ambiente JWT_SECRET).
+    # Base64 (>= 256 bits). TROQUE em produção via variável de ambiente JWT_SECRET.
     secret: ${JWT_SECRET:Z3ltLWFwcC1zdXBlci1zZWNyZXQta2V5LWNoYW5nZS1tZS0xMjM0NTY3ODkw}
     expiration-ms: 86400000
 
 app:
   cors:
-    # Origens do frontend Angular (dev server e acesso pelo celular na rede local)
+    # Origens do frontend Angular (dev server, celular na rede local ou domínio no Render)
     allowed-origins: ${CORS_ORIGINS:http://localhost:4200,http://127.0.0.1:4200,http://192.168.*.*:4200}
 
 springdoc:
