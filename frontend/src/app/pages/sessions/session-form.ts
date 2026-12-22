@@ -3,25 +3,27 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { ActiveBlock, ActiveSet, ActiveWorkout, ActiveWorkoutService } from '../../core/active-workout.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { RestTimerService } from '../../core/rest-timer.service';
-import { Exercise, ExerciseHistoryEntry, REST_OPTIONS, Workout, muscleLabel } from '../../core/models';
+import { Exercise, ExerciseHistoryEntry, Workout } from '../../core/models';
+import { CreateExerciseModal } from '../../shared/create-exercise-modal';
 
 const DEFAULT_REST = 90;
 
 @Component({
   selector: 'app-session-form',
-  imports: [FormsModule],
+  imports: [FormsModule, CreateExerciseModal],
   template: `
     <div class="log-screen">
       @if (error()) { <div class="alert alert-error">{{ error() }}</div> }
 
       @if (!w) {
-        <div class="loading">Carregando treino...</div>
+        <div class="loading">{{ i18n.t('log.loading') }}</div>
       } @else {
         <!-- Active session header -->
         <section class="session-header">
           <div class="session-state">
-            <span class="eyebrow">WORKOUT IN PROGRESS</span>
+            <span class="eyebrow">{{ i18n.t('log.eyebrow') }}</span>
             <div class="live-timer">
               <img src="/assets/clock-dark.svg" alt="" width="14" height="14" />
               <span>{{ active.elapsed() }}</span>
@@ -34,19 +36,19 @@ const DEFAULT_REST = 90;
                 class="workout-title-select"
                 [ngModel]="w.workoutId"
                 (ngModelChange)="applyWorkout($event)"
-                aria-label="Selecionar treino modelo"
+                [attr.aria-label]="i18n.t('routines.title')"
               >
-                <option [ngValue]="null">Free workout</option>
+                <option [ngValue]="null">{{ i18n.t('common.freeWorkout') }}</option>
                 @for (t of workouts(); track t.id) {
                   <option [ngValue]="t.id">{{ t.name }}</option>
                 }
               </select>
             } @else {
-              <h1>{{ w.workoutName ?? 'Free workout' }}</h1>
+              <h1>{{ w.workoutName ?? i18n.t('common.freeWorkout') }}</h1>
             }
           </div>
 
-          <p class="sets-summary">{{ completedSets() }} of {{ totalSets() }} sets complete</p>
+          <p class="sets-summary">{{ i18n.t('log.setsComplete', { done: completedSets(), total: totalSets() }) }}</p>
         </section>
 
         <!-- Set completion progress bar -->
@@ -64,17 +66,25 @@ const DEFAULT_REST = 90;
                 </div>
                 <div class="exercise-details">
                   @if (!b.exerciseId || editingExerciseIdx() === bi) {
-                    <select
-                      class="exercise-select"
-                      [(ngModel)]="b.exerciseId"
-                      (ngModelChange)="onExerciseSelected(b, bi)"
-                      aria-label="Selecionar exercício"
-                    >
-                      <option [ngValue]="null" disabled>Select exercise</option>
-                      @for (e of exercises(); track e.id) {
-                        <option [ngValue]="e.id">{{ e.name }}</option>
-                      }
-                    </select>
+                    <div class="exercise-picker">
+                      <select
+                        class="exercise-select"
+                        [(ngModel)]="b.exerciseId"
+                        (ngModelChange)="onExerciseSelected(b, bi)"
+                        aria-label="Selecionar exercício"
+                      >
+                        <option [ngValue]="null" disabled>{{ i18n.t('log.selectExercise') }}</option>
+                        @for (e of exercises(); track e.id) {
+                          <option [ngValue]="e.id">{{ e.name }}{{ e.isDefault ? '' : i18n.t('exercises.mineSuffix') }}</option>
+                        }
+                      </select>
+                      <button
+                        type="button"
+                        class="new-ex-btn"
+                        (click)="creatingForBlock.set(bi)"
+                        [title]="i18n.t('exercises.newPersonal')"
+                      >{{ i18n.t('common.new') }}</button>
+                    </div>
                   } @else {
                     <strong (click)="editingExerciseIdx.set(bi)">{{ exerciseName(b.exerciseId) }}</strong>
                   }
@@ -94,30 +104,31 @@ const DEFAULT_REST = 90;
 
             @if (openMenuIdx() === bi) {
               <div class="exercise-menu">
-                <button type="button" (click)="addSet(b); openMenuIdx.set(null)">+ Add set</button>
+                <button type="button" (click)="addSet(b); openMenuIdx.set(null)">{{ i18n.t('log.addSet') }}</button>
                 @if (b.sets.length > 1) {
-                  <button type="button" (click)="b.sets.pop(); openMenuIdx.set(null)">− Remove set</button>
+                  <button type="button" (click)="b.sets.pop(); openMenuIdx.set(null)">{{ i18n.t('log.removeSet') }}</button>
                 }
-                <button type="button" (click)="editingExerciseIdx.set(bi); openMenuIdx.set(null)">Change exercise</button>
+                <button type="button" (click)="editingExerciseIdx.set(bi); openMenuIdx.set(null)">{{ i18n.t('log.changeExercise') }}</button>
+                <button type="button" (click)="creatingForBlock.set(bi); openMenuIdx.set(null)">{{ i18n.t('log.newExercise') }}</button>
                 <label class="menu-rest">
-                  Rest:
+                  {{ i18n.t('log.rest') }}
                   <select [(ngModel)]="b.restSeconds">
-                    @for (opt of restOptions; track opt.label) {
+                    @for (opt of i18n.restOptions(); track opt.label) {
                       <option [ngValue]="opt.value">{{ opt.label }}</option>
                     }
                   </select>
                 </label>
-                <button type="button" class="danger" (click)="removeBlock(bi)">Remove</button>
+                <button type="button" class="danger" (click)="removeBlock(bi)">{{ i18n.t('log.remove') }}</button>
               </div>
             }
 
             <!-- Set table -->
             <div class="set-table">
               <div class="set-cols">
-                <span>SET</span>
-                <span>PREVIOUS</span>
-                <span>KG</span>
-                <span>REPS</span>
+                <span>{{ i18n.t('log.colSet') }}</span>
+                <span>{{ i18n.t('log.colPrev') }}</span>
+                <span>{{ i18n.t('log.colKg') }}</span>
+                <span>{{ i18n.t('log.colReps') }}</span>
                 <span class="check-col"><img src="/assets/check-dark.svg" alt="" width="12" height="12" /></span>
               </div>
 
@@ -165,11 +176,11 @@ const DEFAULT_REST = 90;
             <div class="rest-bar" [class.finished]="timer.finished()">
               <div class="rest-left">
                 <img src="/assets/clock-timer.svg" alt="" width="17" height="17" />
-                <span>Rest timer</span>
+                <span>{{ i18n.t('log.restTimer') }}</span>
               </div>
               <div class="rest-right">
-                <span class="rest-countdown">{{ timer.finished() ? 'DONE' : timer.display() + ' LEFT' }}</span>
-                <button type="button" class="rest-skip" (click)="timer.stop()">Skip</button>
+                <span class="rest-countdown">{{ timer.finished() ? i18n.t('log.done') : i18n.t('log.left', { time: timer.display() }) }}</span>
+                <button type="button" class="rest-skip" (click)="timer.stop()">{{ i18n.t('log.skip') }}</button>
               </div>
             </div>
           }
@@ -177,15 +188,15 @@ const DEFAULT_REST = 90;
 
         <!-- Remaining exercises / notes toggle -->
         <button type="button" class="remaining-row" (click)="showNotes.set(!showNotes())">
-          <span>{{ remainingExercisesCount() }} {{ remainingExercisesCount() === 1 ? 'EXERCISE' : 'EXERCISES' }} TO GO</span>
+          <span>{{ remainingLabel() }}</span>
           <img src="/assets/chevron-sm.svg" alt="" width="14" height="14" [class.rotated]="showNotes()" />
         </button>
 
         @if (showNotes()) {
           <div class="notes-panel">
-            <label for="notes">Session notes</label>
-            <textarea id="notes" class="input" [(ngModel)]="w.notes" maxlength="500" placeholder="How did the workout feel?"></textarea>
-            <button type="button" class="discard-link" (click)="discard()">Discard workout</button>
+            <label for="notes">{{ i18n.t('log.notesLabel') }}</label>
+            <textarea id="notes" class="input" [(ngModel)]="w.notes" maxlength="500" [placeholder]="i18n.t('log.notesPlaceholder')"></textarea>
+            <button type="button" class="discard-link" (click)="discard()">{{ i18n.t('log.discard') }}</button>
           </div>
         }
 
@@ -193,16 +204,20 @@ const DEFAULT_REST = 90;
         <div class="workout-actions">
           <button type="button" class="btn-add-ex" (click)="addBlock()">
             <img src="/assets/plus.svg" alt="" width="15" height="15" />
-            <span>Add exercise</span>
+            <span>{{ i18n.t('log.addExercise') }}</span>
           </button>
 
           <button type="button" class="btn-finish" (click)="save()" [disabled]="saving() || !canSave()">
-            <span>{{ saving() ? 'Saving...' : 'Finish workout' }}</span>
+            <span>{{ saving() ? i18n.t('common.saving') : i18n.t('log.finish') }}</span>
             <img src="/assets/arrow-right.svg" alt="" width="18" height="18" />
           </button>
         </div>
       }
     </div>
+
+    @if (creatingForBlock() !== null) {
+      <app-create-exercise-modal (created)="onExerciseCreated($event)" (close)="creatingForBlock.set(null)" />
+    }
   `,
   styles: `
     .log-screen {
@@ -369,6 +384,13 @@ const DEFAULT_REST = 90;
       }
     }
 
+    .exercise-picker {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+
     .exercise-select {
       font-family: var(--font-sans);
       font-weight: 700;
@@ -378,7 +400,22 @@ const DEFAULT_REST = 90;
       border-radius: 6px;
       background: var(--bg);
       padding: 4px 6px;
-      max-width: 100%;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .new-ex-btn {
+      flex-shrink: 0;
+      border: 1px solid var(--divider);
+      background: var(--lime);
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      &:active { opacity: 0.85; }
     }
 
     .more-btn {
@@ -683,12 +720,13 @@ const DEFAULT_REST = 90;
 export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
   private api = inject(ApiService);
   private router = inject(Router);
+  i18n = inject(I18nService);
   active = inject(ActiveWorkoutService);
   timer = inject(RestTimerService);
-  restOptions = REST_OPTIONS;
   workoutIdParam = input<string>(undefined, { alias: 'workoutId' });
 
   exercises = signal<Exercise[]>([]);
+  creatingForBlock = signal<number | null>(null);
   workouts = signal<Workout[]>([]);
   saving = signal(false);
   error = signal('');
@@ -716,7 +754,7 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
     this.api.workouts().subscribe((list) => {
       this.workouts.set(list);
       if (this.w) return;
-      if (current && !confirm('Você já tem um treino em andamento. Deseja descartá-lo e iniciar um novo?')) {
+      if (current && !confirm(this.i18n.t('log.confirmReplace'))) {
         this.w = current;
         this.prefetchHistories(current.blocks);
         this.router.navigate(['/sessions/new'], { replaceUrl: true });
@@ -753,16 +791,23 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
     return this.w.blocks.filter((b) => b.sets.some((s) => !s.done)).length;
   }
 
+  remainingLabel(): string {
+    const count = this.remainingExercisesCount();
+    const unit = this.i18n.t(count === 1 ? 'common.exercise' : 'common.exercises').toUpperCase();
+    return this.i18n.t(count === 1 ? 'log.exerciseToGo' : 'log.exercisesToGo', { count, unit });
+  }
+
   exerciseName(id: number | null): string {
-    if (!id) return 'Select exercise';
-    return this.exercises().find((e) => e.id === id)?.name ?? 'Exercise';
+    if (!id) return this.i18n.t('log.selectExercise');
+    return this.exercises().find((e) => e.id === id)?.name ?? this.i18n.t('exHistory.fallbackTitle');
   }
 
   exerciseSubtitle(b: ActiveBlock): string {
     const ex = b.exerciseId ? this.exercises().find((e) => e.id === b.exerciseId) : null;
-    const muscle = ex ? muscleLabel(ex.muscleGroup) : 'Exercise';
+    const muscle = ex ? this.i18n.muscleLabel(ex.muscleGroup) : this.i18n.t('exHistory.fallbackTitle');
     const count = b.sets.length;
-    return `${muscle} · ${count} working ${count === 1 ? 'set' : 'sets'}`;
+    const unit = this.i18n.t(count === 1 ? 'common.set' : 'common.sets');
+    return this.i18n.t('log.workingSets', { muscle, count, unit });
   }
 
   previousLabel(b: ActiveBlock, setIndex: number): string {
@@ -774,7 +819,7 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
       const match = sessionSets.find((e) => e.setNumber === setIndex + 1) ?? sessionSets[setIndex];
       if (match) return `${match.weight} × ${match.reps}`;
     }
-    return b.plannedReps ? `Target ${b.plannedReps}` : '—';
+    return b.plannedReps ? this.i18n.t('log.target', { reps: b.plannedReps }) : '—';
   }
 
   toggleMenu(i: number) {
@@ -784,6 +829,17 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
   onExerciseSelected(b: ActiveBlock, i: number) {
     this.editingExerciseIdx.set(null);
     if (b.exerciseId) this.fetchHistory(b.exerciseId);
+  }
+
+  onExerciseCreated(created: Exercise) {
+    const idx = this.creatingForBlock();
+    this.exercises.update((list) => [...list, created].sort((a, b) => a.name.localeCompare(b.name)));
+    if (idx !== null && this.w?.blocks[idx]) {
+      this.w.blocks[idx].exerciseId = created.id;
+      this.editingExerciseIdx.set(null);
+      this.active.save();
+    }
+    this.creatingForBlock.set(null);
   }
 
   applyWorkout(id: number | null) {
@@ -814,7 +870,7 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
 
   removeBlock(i: number) {
     const b = this.w?.blocks[i];
-    if (b?.sets.some((s) => s.done) && !confirm('Remover este exercício e as séries já feitas?')) return;
+    if (b?.sets.some((s) => s.done) && !confirm(this.i18n.t('log.confirmRemoveBlock'))) return;
     this.w?.blocks.splice(i, 1);
     this.openMenuIdx.set(null);
   }
@@ -829,14 +885,14 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
     if (s.done && b.restSeconds && this.w) {
       this.activeTimerBlockIdx.set(this.w.blocks.indexOf(b));
       const name = this.exerciseName(b.exerciseId);
-      this.timer.start(b.restSeconds, `${name} · Série ${index + 1}`);
+      this.timer.start(b.restSeconds, `${name} · ${this.i18n.t('sessionDetail.setNum', { num: index + 1 })}`);
     }
   }
 
   canSave() { return !!this.w && this.w.blocks.length > 0 && this.w.blocks.every((b) => b.exerciseId && b.sets.length); }
 
   discard() {
-    if (!confirm('Descartar este treino? Nada será salvo.')) return;
+    if (!confirm(this.i18n.t('log.confirmDiscard'))) return;
     this.timer.stop();
     this.active.clear();
     this.w = null;
@@ -853,7 +909,7 @@ export class SessionFormPage implements OnInit, DoCheck, OnDestroy {
         .filter((s) => !anyDone || s.done)
         .map((s) => ({ exerciseId: b.exerciseId!, setNumber: s.setNumber, reps: s.reps, weight: s.weight })),
     );
-    if (!sets.length) { this.error.set('Adicione ao menos uma série.'); return; }
+    if (!sets.length) { this.error.set(this.i18n.t('log.minOneSet')); return; }
 
     this.saving.set(true);
     this.error.set('');

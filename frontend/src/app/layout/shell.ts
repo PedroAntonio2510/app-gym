@@ -3,12 +3,14 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ActiveWorkoutService } from '../core/active-workout.service';
 import { AuthService } from '../core/auth.service';
+import { I18nService } from '../core/i18n/i18n.service';
 import { RestTimerService } from '../core/rest-timer.service';
+import { LangSwitch } from '../shared/lang-switch';
 import { RestTimer } from '../shared/rest-timer';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, RestTimer],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, RestTimer, LangSwitch],
   host: { '[style.--banner-offset]': "showBanner() ? '60px' : '0px'" },
   template: `
     <header class="topbar">
@@ -16,11 +18,8 @@ import { RestTimer } from '../shared/rest-timer';
         <div class="wordmark-row">
           <a routerLink="/" class="brand">form.</a>
           <div class="header-right">
-            <span class="journal-badge">
-              <span class="dot"></span>
-              TRAINING JOURNAL
-            </span>
-            <button type="button" class="logout-btn" (click)="auth.logout()" title="Sair da conta">Sair</button>
+            <app-lang-switch />
+            <button type="button" class="logout-btn" (click)="auth.logout()" [title]="i18n.t('nav.logoutTitle')">{{ i18n.t('nav.logout') }}</button>
           </div>
         </div>
 
@@ -48,8 +47,8 @@ import { RestTimer } from '../shared/rest-timer';
       <a routerLink="/sessions/new" class="active-banner">
         <span class="pulse"></span>
         <div class="info">
-          <strong>{{ active.current()?.workoutName ?? 'Treino em andamento' }}</strong>
-          <span>Toque para voltar ao treino</span>
+          <strong>{{ active.current()?.workoutName ?? i18n.t('banner.activeDefault') }}</strong>
+          <span>{{ i18n.t('banner.tapToReturn') }}</span>
         </div>
         <span class="elapsed">{{ active.elapsed() }}</span>
       </a>
@@ -230,6 +229,7 @@ import { RestTimer } from '../shared/rest-timer';
 })
 export class Shell {
   auth = inject(AuthService);
+  i18n = inject(I18nService);
   active = inject(ActiveWorkoutService);
   timer = inject(RestTimerService);
   private router = inject(Router);
@@ -239,10 +239,10 @@ export class Shell {
   readonly showFloatingTimer = computed(() => this.timer.active() && !this.currentUrl().startsWith('/sessions/new'));
 
   readonly nav = computed(() => [
-    { path: '/', label: 'Train', exact: true },
-    { path: this.active.current() ? '/sessions/new' : '/sessions', label: 'Log', exact: false },
-    { path: '/workouts', label: 'Routines', exact: false },
-    { path: '/records', label: 'Progress', exact: false },
+    { path: '/', label: this.i18n.t('nav.train'), exact: true },
+    { path: this.active.current() ? '/sessions/new' : '/sessions', label: this.i18n.t('nav.log'), exact: false },
+    { path: '/workouts', label: this.i18n.t('nav.routines'), exact: false },
+    { path: '/records', label: this.i18n.t('nav.progress'), exact: false },
   ]);
 
   constructor() {

@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+.idea
+*.iml
+.DS_Store
+target
+data
+docker-compose.yml
+frontend/node_modules
+frontend/dist
+frontend/.angular
+frontend/.vscode

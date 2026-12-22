@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of, switchMap } from 'rxjs';
 import { ApiService } from '../../core/api.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { PersonalRecord, Session, SessionSummary } from '../../core/models';
 
 type PeriodWeeks = 4 | 8 | 12;
@@ -19,55 +19,55 @@ interface WeekBucket {
 
 @Component({
   selector: 'app-records',
-  imports: [FormsModule, RouterLink, DecimalPipe],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="progress-screen">
       <!-- Progress overview -->
       <section class="overview">
         <div class="period-row">
-          <span class="eyebrow">TRAINING STATS</span>
+          <span class="eyebrow">{{ i18n.t('progress.eyebrow') }}</span>
 
           <label class="period-pill">
-            <select [ngModel]="weeks()" (ngModelChange)="setPeriod($event)" aria-label="Período">
-              <option [ngValue]="4">Last 4 weeks</option>
-              <option [ngValue]="8">Last 8 weeks</option>
-              <option [ngValue]="12">Last 12 weeks</option>
+            <select [ngModel]="weeks()" (ngModelChange)="setPeriod($event)" [attr.aria-label]="i18n.t('progress.title')">
+              <option [ngValue]="4">{{ i18n.t('progress.last4w') }}</option>
+              <option [ngValue]="8">{{ i18n.t('progress.last8w') }}</option>
+              <option [ngValue]="12">{{ i18n.t('progress.last12w') }}</option>
             </select>
             <img src="/assets/chevron-down.svg" alt="" width="13" height="13" />
           </label>
         </div>
 
-        <h1>Progress</h1>
+        <h1>{{ i18n.t('progress.title') }}</h1>
         <p class="date-range">{{ dateRangeLabel() }}</p>
       </section>
 
       <!-- Training totals -->
       <section class="totals-grid">
         <div class="stat-tile">
-          <span class="tile-label">WORKOUTS</span>
+          <span class="tile-label">{{ i18n.t('progress.workouts') }}</span>
           <strong class="tile-value">{{ filteredSessions().length }}</strong>
-          <span class="tile-sub">Sessions completed</span>
+          <span class="tile-sub">{{ i18n.t('progress.sessionsCompleted') }}</span>
         </div>
 
         <div class="stat-tile">
-          <span class="tile-label">TOTAL VOLUME</span>
+          <span class="tile-label">{{ i18n.t('progress.totalVolume') }}</span>
           <strong class="tile-value">{{ totalVolumeDisplay() }}</strong>
-          <span class="tile-sub">Weight lifted</span>
+          <span class="tile-sub">{{ i18n.t('progress.weightLifted') }}</span>
         </div>
       </section>
 
       <!-- Weekly training volume dark card -->
       <section class="volume-card">
         <div class="volume-head">
-          <h2>Weekly volume</h2>
+          <h2>{{ i18n.t('progress.weeklyVolume') }}</h2>
           @if (deltaBadge(); as badge) {
             <span class="delta-badge">{{ badge }}</span>
           }
         </div>
-        <p class="volume-sub">Total weight lifted per week</p>
+        <p class="volume-sub">{{ i18n.t('progress.weeklyVolumeSub') }}</p>
 
         @if (loading()) {
-          <div class="chart-loading">Loading chart...</div>
+          <div class="chart-loading">{{ i18n.t('progress.loadingChart') }}</div>
         } @else {
           <div class="chart-plot">
             <!-- Horizontal gridlines -->
@@ -105,12 +105,12 @@ interface WeekBucket {
       <!-- Personal records -->
       <section class="records-section">
         <div class="records-head">
-          <h2>Personal records</h2>
-          <span class="eyebrow">ALL TIME</span>
+          <h2>{{ i18n.t('progress.personalRecords') }}</h2>
+          <span class="eyebrow">{{ i18n.t('progress.allTime') }}</span>
         </div>
 
         @if (loading()) {
-          <div class="state-msg">Loading records...</div>
+          <div class="state-msg">{{ i18n.t('progress.loadingRecords') }}</div>
         } @else {
           <div class="records-list">
             @for (r of topRecords(); track r.id; let i = $index) {
@@ -120,13 +120,13 @@ interface WeekBucket {
                 </div>
                 <div class="record-details">
                   <strong>{{ r.exerciseName }}</strong>
-                  <span>{{ r.weight | number: '1.0-2' }} kg × {{ r.reps }} {{ r.reps === 1 ? 'rep' : 'reps' }}</span>
+                  <span>{{ i18n.formatNumber(r.weight) }} kg × {{ r.reps }} {{ i18n.t(r.reps === 1 ? 'common.rep' : 'common.reps') }}</span>
                 </div>
                 <span class="record-date">{{ formatPrDate(r.achievedAt) }}</span>
               </a>
             } @empty {
               <div class="empty-records">
-                No personal records yet. Keep logging workouts to track your PRs.
+                {{ i18n.t('progress.emptyRecords') }}
               </div>
             }
           </div>
@@ -538,6 +538,7 @@ interface WeekBucket {
 })
 export class RecordsPage implements OnInit {
   private api = inject(ApiService);
+  i18n = inject(I18nService);
 
   weeks = signal<PeriodWeeks>(4);
   sessions = signal<SessionSummary[]>([]);
@@ -558,8 +559,9 @@ export class RecordsPage implements OnInit {
 
   readonly dateRangeLabel = computed(() => {
     const { start, end } = this.periodRange();
-    const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
-    return `${fmt.format(start)} – ${fmt.format(end)}, ${end.getFullYear()}`;
+    const s = this.i18n.formatDate(start, { month: 'short', day: 'numeric' });
+    const e = this.i18n.formatDate(end, { month: 'short', day: 'numeric' });
+    return `${s} – ${e}, ${end.getFullYear()}`;
   });
 
   readonly filteredSessions = computed(() => {
@@ -581,7 +583,7 @@ export class RecordsPage implements OnInit {
 
   readonly totalVolumeDisplay = computed(() => {
     const kg = Math.round(this.totalVolumeKg());
-    return `${formatKg(kg)} kg`;
+    return `${this.i18n.formatNumber(kg, 0)} kg`;
   });
 
   readonly chartData = computed(() => {
@@ -607,7 +609,7 @@ export class RecordsPage implements OnInit {
         }, 0);
       return {
         start: bStart,
-        label: new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' }).format(bStart),
+        label: this.i18n.formatDate(bStart, { month: 'short', day: '2-digit' }),
         volumeKg: vol,
         isLatest: i === bucketCount - 1,
       };
@@ -621,7 +623,7 @@ export class RecordsPage implements OnInit {
       const pct = ceiling > 0 ? Math.min(100, Math.round((b.volumeKg / ceiling) * 100)) : 0;
       return {
         ...b,
-        displayValue: rounded === 0 ? '0' : formatKg(rounded),
+        displayValue: rounded === 0 ? '0' : this.i18n.formatNumber(rounded, 0),
         heightPct: b.volumeKg > 0 ? Math.max(8, pct) : 0,
       };
     });
@@ -630,8 +632,8 @@ export class RecordsPage implements OnInit {
 
     return {
       bars,
-      topLabel: `${formatKg(ceiling)} kg`,
-      midLabel: `${formatKg(mid)} kg`,
+      topLabel: `${this.i18n.formatNumber(ceiling, 0)} kg`,
+      midLabel: `${this.i18n.formatNumber(mid, 0)} kg`,
       baseLabel: '0 kg',
     };
   });
@@ -641,10 +643,10 @@ export class RecordsPage implements OnInit {
     if (bars.length < 2) return null;
     const latest = bars[bars.length - 1].volumeKg;
     const prior = bars[bars.length - 2].volumeKg;
-    if (prior <= 0) return latest > 0 ? 'NEW STREAK' : null;
+    if (prior <= 0) return latest > 0 ? this.i18n.t('progress.newStreak') : null;
     const pct = Math.round(((latest - prior) / prior) * 100);
     const sign = pct >= 0 ? '+' : '';
-    return `${sign}${pct}% VS PRIOR WK`;
+    return this.i18n.t('progress.vsPriorWk', { delta: `${sign}${pct}` });
   });
 
   readonly topRecords = computed(() => {
@@ -672,9 +674,7 @@ export class RecordsPage implements OnInit {
   }
 
   formatPrDate(iso: string): string {
-    return new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' })
-      .format(new Date(iso))
-      .toUpperCase();
+    return this.i18n.formatDate(iso, { month: 'short', day: '2-digit' }).toUpperCase();
   }
 
   private loadData() {
@@ -718,10 +718,6 @@ export class RecordsPage implements OnInit {
       }),
     );
   }
-}
-
-function formatKg(value: number): string {
-  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }).format(value);
 }
 
 function niceCeilingKg(maxKg: number): number {

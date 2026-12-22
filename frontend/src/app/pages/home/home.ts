@@ -1,9 +1,14 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ActiveWorkoutService } from '../../core/active-workout.service';
-import { ApiService } from '../../core/api.service';
-import { SessionSummary, Workout } from '../../core/models';
+import { ApiService, errorMessage } from '../../core/api.service';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { Exercise, SessionSummary, Workout } from '../../core/models';
+import { CreateExerciseModal } from '../../shared/create-exercise-modal';
+
+type ExerciseFilter = 'ALL' | 'CUSTOM' | 'DEFAULT';
 
 interface WeekDayCell {
   letter: string;
@@ -14,18 +19,31 @@ interface WeekDayCell {
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule, CreateExerciseModal],
   template: `
     <div class="train-screen">
       <!-- Training overview -->
       <section class="overview">
-        <p class="date-eyebrow">{{ todayLabel }}</p>
-        <h1>Your training</h1>
+        <div class="overview-top">
+          <div>
+            <p class="date-eyebrow">{{ todayLabel() }}</p>
+            <h1>{{ i18n.t('home.title') }}</h1>
+          </div>
+          <button
+            type="button"
+            class="search-trigger"
+            (click)="openSearch()"
+            [attr.aria-label]="i18n.t('home.searchAria')"
+            [title]="i18n.t('home.searchAria')"
+          >
+            <img src="/assets/search.svg" [alt]="i18n.t('home.searchAria')" width="18" height="18" />
+          </button>
+        </div>
         <p class="subtitle">
           @if (active.current()) {
-            Workout in progress · {{ active.elapsed() }}
+            {{ i18n.t('home.inProgressSub', { elapsed: active.elapsed() }) }}
           } @else {
-            Pick up where you left off.
+            {{ i18n.t('home.idleSub') }}
           }
         </p>
       </section>
@@ -34,7 +52,7 @@ interface WeekDayCell {
       <section class="next-card">
         <img src="/assets/weight-plate-diagram.svg" alt="" class="plate-diagram" />
 
-        <span class="next-badge">{{ active.current() ? 'IN PROGRESS' : 'NEXT UP' }}</span>
+        <span class="next-badge">{{ active.current() ? i18n.t('home.badgeInProgress') : i18n.t('home.badgeNextUp') }}</span>
 
         <div class="routine-details">
           <h2>{{ nextTitle() }}</h2>
@@ -47,7 +65,7 @@ interface WeekDayCell {
         </div>
 
         <a routerLink="/sessions/new" [queryParams]="nextQueryParams()" class="start-btn">
-          <span>{{ active.current() ? 'Resume workout' : 'Start workout' }}</span>
+          <span>{{ active.current() ? i18n.t('home.resumeWorkout') : i18n.t('home.startWorkout') }}</span>
           <img src="/assets/arrow-right.svg" alt="" width="18" height="18" />
         </a>
       </section>
@@ -55,8 +73,8 @@ interface WeekDayCell {
       <!-- Weekly consistency -->
       <section class="weekly">
         <div class="section-head">
-          <h3>This week</h3>
-          <span class="mono-counter">{{ weekCompletedCount() }} OF {{ weekGoal() }} WORKOUTS</span>
+          <h3>{{ i18n.t('home.thisWeek') }}</h3>
+          <span class="mono-counter">{{ i18n.t('home.weekCounter', { done: weekCompletedCount(), goal: weekGoal() }) }}</span>
         </div>
 
         <div class="calendar-strip">
@@ -65,7 +83,7 @@ interface WeekDayCell {
               <span class="day-letter">{{ day.letter }}</span>
               <div class="day-box" [class.completed]="day.completed" [class.today]="!day.completed && day.isToday">
                 @if (day.completed) {
-                  <img src="/assets/check.svg" alt="Completed" width="15" height="15" />
+                  <img src="/assets/check.svg" [alt]="i18n.t('home.completed')" width="15" height="15" />
                 } @else {
                   <span>{{ day.dayNumber }}</span>
                 }
@@ -78,15 +96,15 @@ interface WeekDayCell {
       <!-- Recent workouts -->
       <section class="recent">
         <div class="section-head">
-          <h3>Recent workouts</h3>
+          <h3>{{ i18n.t('home.recentWorkouts') }}</h3>
           <a routerLink="/sessions" class="history-link">
-            <span>View history</span>
+            <span>{{ i18n.t('home.viewHistory') }}</span>
             <img src="/assets/chevron-sm.svg" alt="" width="14" height="14" />
           </a>
         </div>
 
         @if (loading()) {
-          <div class="state-msg">Loading workouts...</div>
+          <div class="state-msg">{{ i18n.t('home.loadingWorkouts') }}</div>
         } @else {
           @for (s of recentSessions(); track s.id; let last = $last) {
             <a [routerLink]="['/sessions', s.id]" class="session-row">
@@ -94,7 +112,7 @@ interface WeekDayCell {
                 <img src="/assets/dumbbell.svg" alt="" width="19" height="19" />
               </div>
               <div class="session-details">
-                <strong>{{ s.workoutName ?? 'Free workout' }}</strong>
+                <strong>{{ s.workoutName ?? i18n.t('common.freeWorkout') }}</strong>
                 <span>{{ formatSessionMeta(s) }}</span>
               </div>
               <img src="/assets/chevron-md.svg" alt="" width="16" height="16" class="row-chevron" />
@@ -104,13 +122,105 @@ interface WeekDayCell {
             }
           } @empty {
             <div class="empty-recent">
-              <p>No workouts logged yet.</p>
-              <a routerLink="/sessions/new" class="empty-cta">Log your first session</a>
+              <p>{{ i18n.t('home.noWorkouts') }}</p>
+              <a routerLink="/sessions/new" class="empty-cta">{{ i18n.t('home.logFirst') }}</a>
             </div>
           }
         }
       </section>
     </div>
+
+    <!-- Exercise search overlay -->
+    @if (searchOpen()) {
+      <div class="search-backdrop" (click)="searchOpen.set(false)">
+        <section class="search-sheet" (click)="$event.stopPropagation()" [attr.aria-label]="i18n.t('home.searchAria')">
+          <div class="sheet-head">
+            <h2>{{ i18n.t('exercises.title') }}</h2>
+            <div class="sheet-actions">
+              <button type="button" class="btn btn-sm" (click)="openCreateModal()">{{ i18n.t('common.new') }}</button>
+              <button type="button" class="icon-close" (click)="searchOpen.set(false)" [attr.aria-label]="i18n.t('common.close')">✕</button>
+            </div>
+          </div>
+
+          @if (exerciseError()) {
+            <div class="alert alert-error">{{ exerciseError() }}</div>
+          }
+
+          <div class="search-input-wrap">
+            <img src="/assets/search.svg" alt="" width="16" height="16" />
+            <input
+              type="search"
+              [placeholder]="i18n.t('exercises.searchPlaceholder')"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="searchQuery.set($event)"
+              autofocus
+            />
+            @if (searchQuery()) {
+              <button type="button" class="clear-q" (click)="searchQuery.set('')" [attr.aria-label]="i18n.t('common.clear')">✕</button>
+            }
+          </div>
+
+          <div class="search-filters">
+            <div class="pill-tabs">
+              <button type="button" [class.active]="originFilter() === 'ALL'" (click)="originFilter.set('ALL')">{{ i18n.t('common.all') }}</button>
+              <button type="button" [class.active]="originFilter() === 'CUSTOM'" (click)="originFilter.set('CUSTOM')">{{ i18n.t('common.mine') }} ({{ customExercisesCount() }})</button>
+              <button type="button" [class.active]="originFilter() === 'DEFAULT'" (click)="originFilter.set('DEFAULT')">{{ i18n.t('common.default') }}</button>
+            </div>
+            <select class="muscle-filter" [ngModel]="groupFilter()" (ngModelChange)="groupFilter.set($event)" [attr.aria-label]="i18n.t('exercises.muscleGroup')">
+              <option value="">{{ i18n.t('exercises.allGroups') }}</option>
+              @for (g of i18n.muscleGroups(); track g.value) {
+                <option [value]="g.value">{{ g.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="search-results">
+            @for (e of filteredExercises(); track e.id) {
+              <div class="ex-result-row">
+                <a class="ex-result-main" [routerLink]="['/exercises', e.id]" (click)="searchOpen.set(false)">
+                  <div class="ex-title-line">
+                    <strong>{{ e.name }}</strong>
+                    @if (!e.isDefault) {
+                      <span class="badge badge-gold">{{ i18n.t('common.mineBadge') }}</span>
+                    }
+                  </div>
+                  <span class="ex-muscle">{{ i18n.muscleLabel(e.muscleGroup) }}</span>
+                </a>
+                @if (!e.isDefault) {
+                  <div class="ex-row-actions">
+                    <button type="button" class="ex-action-btn" (click)="openEditModal(e)" [attr.aria-label]="i18n.t('common.edit')" [title]="i18n.t('common.edit')">✏️</button>
+                    <button type="button" class="ex-action-btn danger" (click)="deleteExercise(e)" [attr.aria-label]="i18n.t('common.delete')" [title]="i18n.t('common.delete')">🗑️</button>
+                  </div>
+                } @else {
+                  <img src="/assets/chevron-md.svg" alt="" width="15" height="15" class="row-chevron" />
+                }
+              </div>
+            } @empty {
+              <div class="empty-search">
+                @if (searchQuery().trim()) {
+                  <p>{{ i18n.t('exercises.notFoundFor', { query: searchQuery().trim() }) }}</p>
+                  <button type="button" class="btn btn-sm" (click)="openCreateModal(searchQuery().trim())">
+                    {{ i18n.t('exercises.registerNamed', { query: searchQuery().trim() }) }}
+                  </button>
+                } @else {
+                  <p>{{ i18n.t('exercises.noneFound') }}</p>
+                  <button type="button" class="btn btn-sm" (click)="openCreateModal()">{{ i18n.t('exercises.createBtn') }}</button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (modalOpen()) {
+      <app-create-exercise-modal
+        [exercise]="editingExercise()"
+        [initialName]="prefillName()"
+        (created)="onExerciseSaved($event)"
+        (close)="closeModal()"
+      />
+    }
   `,
   styles: `
     .train-screen {
@@ -127,6 +237,31 @@ interface WeekDayCell {
       display: flex;
       flex-direction: column;
       gap: 6px;
+    }
+
+    .overview-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .search-trigger {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--divider);
+      background: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 6px;
+      box-shadow: var(--shadow);
+      transition: background 0.15s, transform 0.1s;
+      &:hover { background: var(--surface); }
+      &:active { transform: scale(0.95); }
     }
 
     .date-eyebrow {
@@ -428,21 +563,253 @@ interface WeekDayCell {
       color: var(--ink);
       text-decoration: underline;
     }
+
+    /* Exercise search sheet */
+    .search-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(24, 27, 19, 0.48);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    @media (min-width: 520px) {
+      .search-backdrop { align-items: center; padding: 16px; }
+    }
+
+    .search-sheet {
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      background: var(--bg);
+      border-radius: 18px 18px 0 0;
+      padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 -8px 30px rgba(24, 27, 19, 0.22);
+      animation: sheet-up 0.18s ease-out;
+    }
+    @media (min-width: 520px) {
+      .search-sheet { border-radius: 18px; }
+    }
+    @keyframes sheet-up {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: none; opacity: 1; }
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: var(--ink); }
+    }
+
+    .sheet-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--white);
+      color: var(--ink);
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .search-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--white);
+      border: 1px solid var(--divider);
+      border-radius: 10px;
+      padding: 0 12px;
+      height: 44px;
+      input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        outline: none;
+        font-family: var(--font-sans);
+        font-size: 0.95rem;
+        color: var(--ink);
+      }
+      &:focus-within { border-color: var(--ink); }
+    }
+
+    .clear-q {
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .search-filters {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .pill-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface);
+      padding: 3px;
+      border-radius: 9px;
+      button {
+        flex: 1;
+        height: 32px;
+        border: none;
+        background: transparent;
+        border-radius: 7px;
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        cursor: pointer;
+      }
+      button.active {
+        background: var(--ink);
+        color: var(--white);
+      }
+    }
+
+    .muscle-filter {
+      width: 100%;
+      height: 38px;
+      padding: 0 10px;
+      border: 1px solid var(--divider);
+      border-radius: 9px;
+      background: var(--white);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--ink);
+      outline: none;
+    }
+
+    .search-results {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 140px;
+      padding-right: 2px;
+    }
+
+    .ex-result-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--white);
+      border: 1px solid var(--divider);
+    }
+
+    .ex-result-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ex-title-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      strong {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+    }
+
+    .ex-muscle {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .ex-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .ex-action-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      &:active { background: var(--surface); }
+      &.danger { border-color: rgba(217, 58, 74, 0.25); }
+    }
+
+    .empty-search {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--ink-muted);
+      font-size: 13px;
+      p { margin: 0 0 12px; }
+    }
   `,
 })
 export class HomePage implements OnInit {
   active = inject(ActiveWorkoutService);
+  i18n = inject(I18nService);
   private api = inject(ApiService);
 
   loading = signal(true);
   sessions = signal<SessionSummary[]>([]);
   workouts = signal<Workout[]>([]);
+  exercises = signal<Exercise[]>([]);
 
-  readonly todayLabel = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date()).toUpperCase();
+  searchOpen = signal(false);
+  searchQuery = signal('');
+  originFilter = signal<ExerciseFilter>('ALL');
+  groupFilter = signal('');
+  exerciseError = signal('');
+  modalOpen = signal(false);
+  editingExercise = signal<Exercise | null>(null);
+  prefillName = signal('');
+
+  readonly customExercisesCount = computed(() => this.exercises().filter((e) => !e.isDefault).length);
+
+  readonly filteredExercises = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const g = this.groupFilter();
+    const o = this.originFilter();
+    return this.exercises().filter((e) =>
+      (o === 'ALL' || (o === 'CUSTOM' ? !e.isDefault : e.isDefault))
+      && (!g || e.muscleGroup === g)
+      && (!q || e.name.toLowerCase().includes(q) || this.i18n.muscleLabel(e.muscleGroup).toLowerCase().includes(q)),
+    );
+  });
+
+  readonly todayLabel = computed(() =>
+    this.i18n.formatDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase(),
+  );
 
   readonly nextWorkout = computed<Workout | null>(() => {
     const list = this.workouts();
@@ -457,35 +824,40 @@ export class HomePage implements OnInit {
 
   readonly nextTitle = computed(() => {
     const cur = this.active.current();
-    if (cur) return cur.workoutName ?? 'Active session';
-    return this.nextWorkout()?.name ?? 'Quick workout';
+    if (cur) return cur.workoutName ?? this.i18n.t('home.activeSession');
+    return this.nextWorkout()?.name ?? this.i18n.t('home.quickWorkout');
   });
 
   readonly nextSubtitle = computed(() => {
     const cur = this.active.current();
     if (cur) {
       const count = cur.blocks.length;
-      return `${count} ${count === 1 ? 'exercise' : 'exercises'} in progress`;
+      return this.i18n.t('home.exercisesInProgress', {
+        count,
+        unit: this.i18n.t(count === 1 ? 'common.exercise' : 'common.exercises'),
+      });
     }
     const w = this.nextWorkout();
-    if (!w) return 'Create a routine or train freely';
+    if (!w) return this.i18n.t('home.createOrTrain');
     if (w.description?.trim()) return w.description;
     const names = w.exercises.slice(0, 3).map((e) => e.exerciseName);
-    return names.length ? names.join(', ') : 'Ready when you are';
+    return names.length ? names.join(', ') : this.i18n.t('home.ready');
   });
 
   readonly nextEstimate = computed(() => {
     const cur = this.active.current();
     if (cur) {
       const count = cur.blocks.length;
-      return `${this.active.elapsed()}  ·  ${count} ${count === 1 ? 'exercise' : 'exercises'}`;
+      const unit = this.i18n.t(count === 1 ? 'common.exercise' : 'common.exercises');
+      return `${this.active.elapsed()}  ·  ${count} ${unit}`;
     }
     const w = this.nextWorkout();
-    if (!w) return 'Custom session';
+    if (!w) return this.i18n.t('home.customSession');
     const exCount = w.exercises.length;
     const totalSets = w.exercises.reduce((acc, e) => acc + e.sets, 0);
     const estMinutes = Math.max(15, Math.round(totalSets * 3.2));
-    return `${estMinutes} min  ·  ${exCount} ${exCount === 1 ? 'exercise' : 'exercises'}`;
+    const unit = this.i18n.t(exCount === 1 ? 'common.exercise' : 'common.exercises');
+    return `${estMinutes} min  ·  ${exCount} ${unit}`;
   });
 
   readonly nextQueryParams = computed(() => {
@@ -497,7 +869,7 @@ export class HomePage implements OnInit {
   readonly weekGoal = computed(() => Math.max(3, this.workouts().length || 3));
 
   readonly weekDays = computed<WeekDayCell[]>(() => {
-    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const letters = this.i18n.weekdayLetters();
     const now = new Date();
     const todayKey = toDateKey(now);
     const mondayOffset = (now.getDay() + 6) % 7;
@@ -526,23 +898,65 @@ export class HomePage implements OnInit {
   readonly recentSessions = computed(() => this.sessions().slice(0, 3));
 
   ngOnInit() {
-    forkJoin({ sessions: this.api.sessions(), workouts: this.api.workouts() }).subscribe({
-      next: ({ sessions, workouts }) => {
+    forkJoin({
+      sessions: this.api.sessions(),
+      workouts: this.api.workouts(),
+      exercises: this.api.exercises(),
+    }).subscribe({
+      next: ({ sessions, workouts, exercises }) => {
         this.sessions.set(sessions);
         this.workouts.set(workouts);
+        this.exercises.set(exercises);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
     });
   }
 
+  openSearch() {
+    this.exerciseError.set('');
+    this.searchOpen.set(true);
+    this.api.exercises().subscribe((list) => this.exercises.set(list));
+  }
+
+  openCreateModal(prefill = '') {
+    this.editingExercise.set(null);
+    this.prefillName.set(prefill);
+    this.modalOpen.set(true);
+  }
+
+  openEditModal(ex: Exercise) {
+    this.editingExercise.set(ex);
+    this.prefillName.set('');
+    this.modalOpen.set(true);
+  }
+
+  closeModal() {
+    this.modalOpen.set(false);
+    this.editingExercise.set(null);
+    this.prefillName.set('');
+  }
+
+  onExerciseSaved(saved: Exercise) {
+    this.exercises.update((list) =>
+      [...list.filter((e) => e.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)),
+    );
+    this.closeModal();
+  }
+
+  deleteExercise(ex: Exercise) {
+    if (!confirm(this.i18n.t('exercises.confirmDelete', { name: ex.name }))) return;
+    this.exerciseError.set('');
+    this.api.deleteExercise(ex.id).subscribe({
+      next: () => this.exercises.update((list) => list.filter((e) => e.id !== ex.id)),
+      error: (err) => this.exerciseError.set(errorMessage(err, this.i18n.t('common.errorGeneric'))),
+    });
+  }
+
   formatSessionMeta(s: SessionSummary): string {
-    const datePart = new Intl.DateTimeFormat('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date(s.performedAt));
-    return `${datePart} · ${s.totalSets} ${s.totalSets === 1 ? 'set' : 'sets'}`;
+    const datePart = this.i18n.formatDate(s.performedAt, { weekday: 'short', month: 'short', day: 'numeric' });
+    const unit = this.i18n.t(s.totalSets === 1 ? 'common.set' : 'common.sets');
+    return `${datePart} · ${s.totalSets} ${unit}`;
   }
 }
 

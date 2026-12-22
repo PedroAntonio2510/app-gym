@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { I18nService } from '../core/i18n/i18n.service';
 import { RestTimerService } from '../core/rest-timer.service';
 
 /** Barra flutuante do cronômetro de descanso. O estado vive no RestTimerService. */
@@ -11,11 +12,11 @@ import { RestTimerService } from '../core/rest-timer.service';
         <div class="content">
           <button type="button" class="ctl" (click)="t.add(-15)" [disabled]="t.finished()" aria-label="Menos 15 segundos">−15</button>
           <div class="center">
-            <span class="label">{{ t.finished() ? 'Descanso finalizado! 💪' : t.label() }}</span>
+            <span class="label">{{ t.finished() ? i18n.t('timer.finished') : t.label() }}</span>
             <strong>{{ t.display() }}</strong>
           </div>
-          <button type="button" class="ctl" (click)="t.add(15)" [disabled]="t.finished()" aria-label="Mais 15 segundos">+15</button>
-          <button type="button" class="ctl skip" (click)="t.stop()">{{ t.finished() ? 'OK' : 'Pular' }}</button>
+          <button type="button" class="ctl" (click)="t.add(15)" [disabled]="t.finished()" aria-label="+15s">+15</button>
+          <button type="button" class="ctl skip" (click)="t.stop()">{{ t.finished() ? i18n.t('timer.ok') : i18n.t('timer.skip') }}</button>
         </div>
       </div>
     }
@@ -50,4 +51,5 @@ import { RestTimerService } from '../core/rest-timer.service';
 })
 export class RestTimer {
   t = inject(RestTimerService);
+  i18n = inject(I18nService);
 }

@@ -3,19 +3,18 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { errorMessage } from '../../core/api.service';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { LangSwitch } from '../../shared/lang-switch';
 
 @Component({
   selector: 'app-register',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, LangSwitch],
   styleUrl: './auth.scss',
   template: `
     <div class="auth-screen">
       <header class="auth-topbar">
         <span class="brand">form.</span>
-        <span class="journal-badge">
-          <span class="dot"></span>
-          TRAINING JOURNAL
-        </span>
+        <app-lang-switch />
       </header>
 
       <div class="auth-content">
@@ -23,10 +22,10 @@ import { errorMessage } from '../../core/api.service';
           <section class="auth-hero-card">
             <div class="hero-category">
               <span class="marker"></span>
-              <span>NOVO NO FORM.</span>
+              <span>{{ i18n.t('auth.registerEyebrow') }}</span>
             </div>
-            <h1>Crie sua conta</h1>
-            <p>Comece a registrar seus treinos.</p>
+            <h1>{{ i18n.t('auth.registerTitle') }}</h1>
+            <p>{{ i18n.t('auth.registerSub') }}</p>
           </section>
 
           <form class="auth-form" (ngSubmit)="submit()" #f="ngForm">
@@ -34,13 +33,13 @@ import { errorMessage } from '../../core/api.service';
 
             <div class="auth-fields">
               <div class="auth-field">
-                <label for="name">Nome</label>
+                <label for="name">{{ i18n.t('auth.name') }}</label>
                 <input
                   id="name"
                   class="auth-input"
                   name="name"
                   [(ngModel)]="name"
-                  placeholder="Seu nome"
+                  [placeholder]="i18n.t('auth.namePlaceholder')"
                   required
                   maxlength="120"
                   autocomplete="name"
@@ -48,14 +47,14 @@ import { errorMessage } from '../../core/api.service';
               </div>
 
               <div class="auth-field">
-                <label for="email">E-mail</label>
+                <label for="email">{{ i18n.t('auth.email') }}</label>
                 <input
                   id="email"
                   class="auth-input"
                   type="email"
                   name="email"
                   [(ngModel)]="email"
-                  placeholder="seu@email.com"
+                  [placeholder]="i18n.t('auth.emailPlaceholder')"
                   required
                   email
                   autocomplete="email"
@@ -63,24 +62,24 @@ import { errorMessage } from '../../core/api.service';
               </div>
 
               <div class="auth-field">
-                <label for="password">Senha</label>
+                <label for="password">{{ i18n.t('auth.password') }}</label>
                 <input
                   id="password"
                   class="auth-input"
                   type="password"
                   name="password"
                   [(ngModel)]="password"
-                  placeholder="Crie uma senha"
+                  [placeholder]="i18n.t('auth.passwordCreatePlaceholder')"
                   required
                   minlength="6"
                   autocomplete="new-password"
                 />
-                <p class="field-hint">Use pelo menos 6 caracteres.</p>
+                <p class="field-hint">{{ i18n.t('auth.passwordHint') }}</p>
               </div>
             </div>
 
             <button class="auth-submit" type="submit" [disabled]="f.invalid || loading()">
-              <span class="label">{{ loading() ? 'Criando...' : 'Criar conta' }}</span>
+              <span class="label">{{ loading() ? i18n.t('auth.creating') : i18n.t('auth.createAccount') }}</span>
               <span class="arrow" aria-hidden="true">→</span>
             </button>
           </form>
@@ -89,8 +88,8 @@ import { errorMessage } from '../../core/api.service';
         <footer class="auth-switch">
           <div class="divider"></div>
           <div class="switch-row">
-            <span>Já tem conta?</span>
-            <a routerLink="/login">Entrar</a>
+            <span>{{ i18n.t('auth.hasAccount') }}</span>
+            <a routerLink="/login">{{ i18n.t('auth.loginBtn') }}</a>
           </div>
         </footer>
       </div>
@@ -100,6 +99,7 @@ import { errorMessage } from '../../core/api.service';
 export class RegisterPage {
   private auth = inject(AuthService);
   private router = inject(Router);
+  i18n = inject(I18nService);
 
   name = '';
   email = '';
@@ -113,7 +113,7 @@ export class RegisterPage {
     this.auth.register(this.name, this.email, this.password).subscribe({
       next: () => this.router.navigate(['/login'], { state: { registered: true } }),
       error: (err) => {
-        this.error.set(errorMessage(err));
+        this.error.set(errorMessage(err, this.i18n.t('common.errorGeneric')));
         this.loading.set(false);
       },
     });

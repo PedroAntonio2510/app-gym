@@ -39,6 +39,19 @@ npm start
 - **LOAD_INCREASE**: maior carga da sessão supera a maior carga da última sessão daquele exercício.
 - O primeiro registro de um exercício é a base (não gera PR).
 
+## Deploy no Render (serviço único + Neon Postgres)
+O `Dockerfile` compila o Angular e embute o frontend dentro do Spring Boot, servindo tudo na mesma URL (`https://<seu-app>.onrender.com`).
+
+1. Suba o projeto para um repositório no GitHub.
+2. No [Render](https://dashboard.render.com), clique em **New + → Blueprint** (usando o `render.yaml`) ou **New + → Web Service** (runtime **Docker**, Health Check Path `/api/health`).
+3. Configure as variáveis de ambiente no Render:
+   - `SPRING_PROFILES_ACTIVE` = `prod`
+   - `DB_URL` = URL JDBC do Neon (`jdbc:postgresql://...-pooler.../neondb?sslmode=require&channelBinding=require&prepareThreshold=0`)
+   - `FLYWAY_URL` = URL JDBC *direct* do Neon (sem `-pooler`)
+   - `DB_USER` = usuário do Neon
+   - `DB_PASSWORD` = senha do Neon
+   - `JWT_SECRET` = chave forte (>= 32 caracteres; gerada automaticamente via Blueprint)
+
 ## Camadas
 `domain` (entidades) · `repository` · `service` (regras) · `controller` (REST) · `dto` · `security` · `config` · `exception`
 Migrations em `src/main/resources/db/migration`.

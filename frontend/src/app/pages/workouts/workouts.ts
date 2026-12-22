@@ -1,8 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { Exercise, MuscleGroup, SessionSummary, Workout, formatRest } from '../../core/models';
 
 const UPPER_MUSCLES = new Set<MuscleGroup>(['CHEST', 'BACK', 'SHOULDERS', 'BICEPS', 'TRICEPS', 'FOREARMS']);
@@ -10,26 +10,26 @@ const LOWER_MUSCLES = new Set<MuscleGroup>(['QUADRICEPS', 'HAMSTRINGS', 'GLUTES'
 
 @Component({
   selector: 'app-workouts',
-  imports: [RouterLink, DecimalPipe],
+  imports: [RouterLink],
   template: `
     <div class="routines-screen">
       <!-- Routine library introduction -->
       <section class="intro">
-        <p class="eyebrow">YOUR TRAINING TEMPLATES</p>
-        <h1>Routines</h1>
-        <p class="subtitle">Save a plan. Start it anytime.</p>
+        <p class="eyebrow">{{ i18n.t('routines.eyebrow') }}</p>
+        <h1>{{ i18n.t('routines.title') }}</h1>
+        <p class="subtitle">{{ i18n.t('routines.subtitle') }}</p>
       </section>
 
       @if (error()) { <div class="alert alert-error">{{ error() }}</div> }
 
       <!-- Saved routines heading -->
       <div class="section-head">
-        <h2>Saved routines</h2>
+        <h2>{{ i18n.t('routines.saved') }}</h2>
         <span class="mono-counter">{{ templateCountLabel() }}</span>
       </div>
 
       @if (loading()) {
-        <div class="loading">Loading routines...</div>
+        <div class="loading">{{ i18n.t('routines.loading') }}</div>
       } @else {
         <!-- Routine library -->
         <div class="routine-list">
@@ -84,7 +84,7 @@ const LOWER_MUSCLES = new Set<MuscleGroup>(['QUADRICEPS', 'HAMSTRINGS', 'GLUTES'
                         <li>
                           <span class="ex-name">{{ e.exerciseName }}</span>
                           <span class="ex-spec">
-                            {{ e.sets }}×{{ e.reps }} · {{ e.weight | number: '1.0-2' }} kg
+                            {{ e.sets }}×{{ e.reps }} · {{ i18n.formatNumber(e.weight) }} kg
                             @if (e.restSeconds) { · {{ formatRest(e.restSeconds) }} }
                           </span>
                         </li>
@@ -98,19 +98,19 @@ const LOWER_MUSCLES = new Set<MuscleGroup>(['QUADRICEPS', 'HAMSTRINGS', 'GLUTES'
                       [routerLink]="['/sessions/new']"
                       [queryParams]="{ workoutId: w.id }"
                     >
-                      <span>Start workout</span>
+                      <span>{{ i18n.t('home.startWorkout') }}</span>
                       <img src="/assets/arrow-right.svg" alt="" width="16" height="16" />
                     </a>
-                    <a class="btn-secondary" [routerLink]="['/workouts', w.id]">Edit</a>
-                    <button type="button" class="btn-delete" (click)="remove(w)">Delete</button>
+                    <a class="btn-secondary" [routerLink]="['/workouts', w.id]">{{ i18n.t('common.edit') }}</a>
+                    <button type="button" class="btn-delete" (click)="remove(w)">{{ i18n.t('common.delete') }}</button>
                   </div>
                 </div>
               }
             </article>
           } @empty {
             <div class="empty-routines">
-              <p>No routines saved yet.</p>
-              <span>Create your first training template to start logging faster.</span>
+              <p>{{ i18n.t('routines.emptyTitle') }}</p>
+              <span>{{ i18n.t('routines.emptySub') }}</span>
             </div>
           }
         </div>
@@ -118,7 +118,7 @@ const LOWER_MUSCLES = new Set<MuscleGroup>(['QUADRICEPS', 'HAMSTRINGS', 'GLUTES'
 
       <!-- New routine CTA -->
       <a routerLink="/workouts/new" class="new-routine-btn">
-        <span>New routine</span>
+        <span>{{ i18n.t('routines.newRoutine') }}</span>
         <img src="/assets/plus-lg.svg" alt="" width="17" height="17" />
       </a>
     </div>
@@ -456,6 +456,7 @@ const LOWER_MUSCLES = new Set<MuscleGroup>(['QUADRICEPS', 'HAMSTRINGS', 'GLUTES'
 })
 export class WorkoutsPage implements OnInit {
   private api = inject(ApiService);
+  i18n = inject(I18nService);
   formatRest = formatRest;
 
   workouts = signal<Workout[]>([]);
@@ -480,7 +481,7 @@ export class WorkoutsPage implements OnInit {
   readonly templateCountLabel = computed(() => {
     const n = this.workouts().length;
     const padded = String(n).padStart(2, '0');
-    return `${padded} ${n === 1 ? 'TEMPLATE' : 'TEMPLATES'}`;
+    return `${padded} ${this.i18n.t(n === 1 ? 'routines.template' : 'routines.templates')}`;
   });
 
   ngOnInit() { this.load(); }
@@ -518,20 +519,20 @@ export class WorkoutsPage implements OnInit {
     }
     const map = new Map(this.exercises().map((e) => [e.id, e.muscleGroup]));
     const groups = w.exercises.map((e) => map.get(e.exerciseId)).filter((g): g is MuscleGroup => !!g);
-    if (!groups.length) return 'TEMPLATE';
+    if (!groups.length) return this.i18n.t('routines.template');
 
     const hasUpper = groups.some((g) => UPPER_MUSCLES.has(g));
     const hasLower = groups.some((g) => LOWER_MUSCLES.has(g));
-    if (hasUpper && hasLower) return 'FULL BODY';
-    if (hasUpper) return 'UPPER BODY';
-    if (hasLower) return 'LOWER BODY';
-    if (groups.every((g) => g === 'CARDIO')) return 'CARDIO';
-    if (groups.every((g) => g === 'ABS')) return 'CORE';
-    return 'FULL BODY';
+    if (hasUpper && hasLower) return this.i18n.t('routines.catFullBody');
+    if (hasUpper) return this.i18n.t('routines.catUpper');
+    if (hasLower) return this.i18n.t('routines.catLower');
+    if (groups.every((g) => g === 'CARDIO')) return this.i18n.t('routines.catCardio');
+    if (groups.every((g) => g === 'ABS')) return this.i18n.t('routines.catCore');
+    return this.i18n.t('routines.catFullBody');
   }
 
   exercisePreview(w: Workout): string {
-    if (!w.exercises.length) return 'No exercises yet';
+    if (!w.exercises.length) return this.i18n.t('routines.noExercisesYet');
     const firstTwo = w.exercises.slice(0, 2).map((e) => e.exerciseName).join(', ');
     const remaining = w.exercises.length - 2;
     return remaining > 0 ? `${firstTwo} + ${remaining}` : firstTwo;
@@ -541,17 +542,18 @@ export class WorkoutsPage implements OnInit {
     const count = w.exercises.length;
     const totalSets = w.exercises.reduce((acc, e) => acc + e.sets, 0);
     const estMinutes = Math.max(15, Math.round(totalSets * 3.2));
-    return `${estMinutes} min  ·  ${count} ${count === 1 ? 'exercise' : 'exercises'}`;
+    const unit = this.i18n.t(count === 1 ? 'common.exercise' : 'common.exercises');
+    return `${estMinutes} min  ·  ${count} ${unit}`;
   }
 
   remove(w: Workout) {
-    if (!confirm(`Excluir a rotina "${w.name}"?`)) return;
+    if (!confirm(this.i18n.t('routines.confirmDelete', { name: w.name }))) return;
     this.api.deleteWorkout(w.id).subscribe({
       next: () => {
         if (this.expandedId() === w.id) this.expandedId.set(null);
         this.load();
       },
-      error: (err) => this.error.set(errorMessage(err)),
+      error: (err) => this.error.set(errorMessage(err, this.i18n.t('common.errorGeneric'))),
     });
   }
 }

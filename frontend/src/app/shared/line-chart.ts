@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { I18nService } from '../core/i18n/i18n.service';
 
 export interface ChartPoint { date: string; value: number; }
 
@@ -11,12 +11,11 @@ let uid = 0;
  */
 @Component({
   selector: 'app-line-chart',
-  imports: [DatePipe, DecimalPipe],
   template: `
     <div class="head">
       @if (selected(); as p) {
-        <strong>{{ p.value | number: '1.0-1' }} <small>{{ unit() }}</small></strong>
-        <span class="muted">{{ p.date | date: "dd 'de' MMM 'de' yyyy" }}</span>
+        <strong>{{ i18n.formatNumber(p.value, 1) }} <small>{{ unit() }}</small></strong>
+        <span class="muted">{{ i18n.formatDate(p.date, { day: '2-digit', month: 'short', year: 'numeric' }) }}</span>
       }
     </div>
 
@@ -24,17 +23,17 @@ let uid = 0;
       <svg [attr.width]="width()" [attr.height]="height" (pointerdown)="pick($event)" (pointermove)="pick($event)">
         <defs>
           <linearGradient [attr.id]="gradId" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#3b7bf6" stop-opacity="0.35" />
-            <stop offset="100%" stop-color="#3b7bf6" stop-opacity="0" />
+            <stop offset="0%" stop-color="#738324" stop-opacity="0.35" />
+            <stop offset="100%" stop-color="#738324" stop-opacity="0" />
           </linearGradient>
         </defs>
 
         @for (t of geo().ticks; track $index) {
           <line class="grid" [attr.x1]="pad.l" [attr.x2]="width() - pad.r" [attr.y1]="t.y" [attr.y2]="t.y" />
-          <text class="ylabel" [attr.x]="pad.l - 6" [attr.y]="t.y + 3">{{ t.value | number: '1.0-0' }}</text>
+          <text class="ylabel" [attr.x]="pad.l - 6" [attr.y]="t.y + 3">{{ i18n.formatNumber(t.value, 0) }}</text>
         }
         @for (l of geo().xLabels; track l.i) {
-          <text class="xlabel" [attr.x]="l.x" [attr.y]="height - 6" [attr.text-anchor]="l.anchor">{{ l.date | date: 'dd/MM' }}</text>
+          <text class="xlabel" [attr.x]="l.x" [attr.y]="height - 6" [attr.text-anchor]="l.anchor">{{ i18n.formatDate(l.date, { day: '2-digit', month: '2-digit' }) }}</text>
         }
 
         <path [attr.d]="geo().area" [attr.fill]="fillUrl" />
@@ -65,6 +64,7 @@ let uid = 0;
   `,
 })
 export class LineChart {
+  i18n = inject(I18nService);
   points = input.required<ChartPoint[]>();
   unit = input('kg');
 
